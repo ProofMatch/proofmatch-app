@@ -1,5 +1,7 @@
 # proofmatch-app
 
+[![ci](https://github.com/ProofMatch/proofmatch-app/actions/workflows/ci.yml/badge.svg)](https://github.com/ProofMatch/proofmatch-app/actions/workflows/ci.yml)
+
 Prove a Stellar account holds at least X XLM. The share link shows only the threshold: no balance, no account.
 
 **Live demo (testnet):** https://proofmatch-app.vercel.app
@@ -11,6 +13,8 @@ Anyone who has to show they hold at least some amount of XLM without revealing t
 Status: demo on Stellar testnet. Not audited; see the trust assumptions below.
 
 Part of the ProofMatch trio: [proofmatch-circuits](https://github.com/ProofMatch/proofmatch-circuits) → [proofmatch-contracts](https://github.com/ProofMatch/proofmatch-contracts) → [proofmatch-app](https://github.com/ProofMatch/proofmatch-app).
+
+Architecture, data flow, trust model and known limits: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 Flow: Horizon balance → Groth16 proof (snarkjs) → `verify_and_store` on the ProofMatch contract → `/v/:id`.
 
