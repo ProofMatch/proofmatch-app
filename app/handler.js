@@ -3,18 +3,24 @@ import { readFileSync } from 'node:fs';
 import { prove, proofArg, toStroops } from './zk.js';
 import { makeChain, addr, bytes, proofScVal, sym, u64 } from './chain.js';
 
-export const CONTRACT = process.env.PROOFMATCH_CONTRACT;
-const NETWORK = process.env.PROOFMATCH_NETWORK || 'testnet';
-const HORIZON = process.env.HORIZON_URL || (NETWORK === 'mainnet' ? 'https://horizon.stellar.org' : 'https://horizon-testnet.stellar.org');
-if (!/^C[A-Z2-7]{55}$/.test(CONTRACT || '')) throw new Error('PROOFMATCH_CONTRACT must be a contract id');
-if (!/^S[A-Z2-7]{55}$/.test(process.env.PROOFMATCH_SECRET || '')) throw new Error('PROOFMATCH_SECRET must be a funded secret key (S...)');
-const chain = makeChain({ contractId: CONTRACT, secret: process.env.PROOFMATCH_SECRET, network: NETWORK, rpcUrl: process.env.STELLAR_RPC_URL });
-
 const ACCOUNT = /^G[A-Z2-7]{55}$/;
 const ID = /^[0-9a-f]{64}$/;
 const INDEX = readFileSync(new URL('public/index.html', import.meta.url));
 const FONT = readFileSync(new URL('public/dmsans.woff2', import.meta.url)); // self-hosted: no third-party font requests
 
+export function handlerFromEnv(env = process.env) {
+  const network = env.PROOFMATCH_NETWORK || 'testnet';
+  if (!/^C[A-Z2-7]{55}$/.test(env.PROOFMATCH_CONTRACT || '')) throw new Error('PROOFMATCH_CONTRACT must be a contract id');
+  if (!/^S[A-Z2-7]{55}$/.test(env.PROOFMATCH_SECRET || '')) throw new Error('PROOFMATCH_SECRET must be a funded secret key (S...)');
+  return createHandler({
+    contract: env.PROOFMATCH_CONTRACT, network, trustProxy: env.TRUST_PROXY === '1',
+    horizon: env.HORIZON_URL || (network === 'mainnet' ? 'https://horizon.stellar.org' : 'https://horizon-testnet.stellar.org'),
+    chain: makeChain({ contractId: env.PROOFMATCH_CONTRACT, secret: env.PROOFMATCH_SECRET, network, rpcUrl: env.STELLAR_RPC_URL }),
+  });
+}
+
+// Dependencies are injected so the request paths can be tested without Horizon, RPC or proving.
+export function createHandler({ contract: CONTRACT, network: NETWORK, horizon: HORIZON, chain, trustProxy = false, prover = prove, fetchFn = fetch }) {
 // shortcut: in-memory per-IP limiter, resets on restart; move to the proxy/edge when there is more than one instance.
 // shortcut: also per serverless instance on Vercel, so the effective limit is LIMIT x warm instances; add a WAF rule if abused.
 const hits = new Map(); const WINDOW = 60_000, MAX_IPS = 10_000;
@@ -25,10 +31,10 @@ function limited(ip, bucket, LIMIT) {
   recent.push(now); hits.set(key, recent);
   return recent.length > LIMIT;
 }
-const clientIp = (req) => (process.env.TRUST_PROXY === '1' && (req.headers['cf-connecting-ip'] || String(req.headers['x-forwarded-for'] || '').split(',')[0].trim())) || req.socket.remoteAddress;
+const clientIp = (req) => (trustProxy && (req.headers['cf-connecting-ip'] || String(req.headers['x-forwarded-for'] || '').split(',')[0].trim())) || req.socket.remoteAddress;
 
 async function nativeBalance(accountId) {
-  const r = await fetch(`${HORIZON}/accounts/${accountId}`);
+  const r = await fetchFn(`${HORIZON}/accounts/${accountId}`);
   if (r.status === 404) return null;
   if (!r.ok) throw new Error(`horizon ${r.status}`);
   const b = (await r.json()).balances.find((x) => x.asset_type === 'native');
@@ -44,7 +50,7 @@ async function proveFromAccount({ accountId, threshold }) {
   if (balance === null) return [404, { error: 'account_not_found' }];
   if (balance < t) return [200, { verified: false, reason: 'below_threshold' }]; // no witness exists; not an error
 
-  const { proof } = await prove(balance, t);
+  const { proof } = await prover(balance, t);
   const { txHash, value } = await chain.write('verify_and_store', addr(chain.attester), proofScVal(proofArg(proof)), u64(t), sym('XLM'));
   const id = Buffer.from(value).toString('hex');
   console.log(`proof stored id=${id} threshold=${t} tx=${txHash}`);
@@ -76,7 +82,7 @@ function sharePage(id, c) {
 
 const json = (res, code, obj) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify(obj)); };
 
-export async function handler(req, res) {
+async function handler(req, res) {
   const { pathname } = new URL(req.url, 'http://x');
   try {
     if (req.method === 'GET' && pathname === '/') { res.writeHead(200, { 'content-type': 'text/html' }); return res.end(INDEX); }
@@ -101,4 +107,6 @@ export async function handler(req, res) {
     console.error(`${req.method} ${pathname} failed: ${e.message}`);
     json(res, 500, { error: 'internal' }); // detail stays in the server log only
   }
+}
+return handler;
 }

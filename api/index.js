@@ -1,1 +1,2 @@
-export { handler as default } from '../app/handler.js';
+import { handlerFromEnv } from '../app/handler.js';
+export default handlerFromEnv();
