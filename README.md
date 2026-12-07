@@ -8,7 +8,7 @@ Anyone who has to show they hold at least some amount of XLM without revealing t
 
 Status: demo on Stellar testnet. Not audited; see the trust assumptions below.
 
-Part of the ProofMatch trio: [proofmatch-circuits](https://github.com/silky50882748y/proofmatch-circuits) → [proofmatch-contracts](https://github.com/silky50882748y/proofmatch-contracts) → [proofmatch-app](https://github.com/silky50882748y/proofmatch-app).
+Part of the ProofMatch trio: [proofmatch-circuits](https://github.com/ProofMatch/proofmatch-circuits) → [proofmatch-contracts](https://github.com/ProofMatch/proofmatch-contracts) → [proofmatch-app](https://github.com/ProofMatch/proofmatch-app).
 
 Flow: Horizon balance → Groth16 proof (snarkjs) → `verify_and_store` on the ProofMatch contract → `/v/:id`.
 

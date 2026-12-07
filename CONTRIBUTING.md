@@ -1,6 +1,6 @@
 # Contributing to proofmatch-app
 
-Part of ProofMatch: [proofmatch-circuits](https://github.com/silky50882748y/proofmatch-circuits) → [proofmatch-contracts](https://github.com/silky50882748y/proofmatch-contracts) → [proofmatch-app](https://github.com/silky50882748y/proofmatch-app). File an issue in the repo whose code has to change. If a change spans repos, open one issue per repo and link them.
+Part of ProofMatch: [proofmatch-circuits](https://github.com/ProofMatch/proofmatch-circuits) → [proofmatch-contracts](https://github.com/ProofMatch/proofmatch-contracts) → [proofmatch-app](https://github.com/ProofMatch/proofmatch-app). File an issue in the repo whose code has to change. If a change spans repos, open one issue per repo and link them.
 
 ## Claiming an issue
 
