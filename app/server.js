@@ -106,6 +106,6 @@ createServer(async (req, res) => {
     json(res, 404, { error: 'not_found' });
   } catch (e) {
     console.error(`${req.method} ${pathname} failed: ${e.message}`);
-    json(res, 500, { error: 'internal', detail: e.message });
+    json(res, 500, { error: 'internal' }); // detail stays in the server log only
   }
 }).listen(PORT, () => console.log(`ProofMatch on http://localhost:${PORT} contract=${CONTRACT}`));
