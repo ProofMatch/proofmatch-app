@@ -2,6 +2,8 @@
 
 Prove a Stellar account holds at least X XLM. The share link shows only the threshold: no balance, no account.
 
+**Live demo (testnet):** https://proofmatch-app.vercel.app
+
 ## Who it's for
 
 Anyone who has to show they hold at least some amount of XLM without revealing the balance or the account, such as an OTC counterparty, a deposit check, or eligibility for a grant or bounty. Also developers who want a working end-to-end example of Soroban ZK verification.
