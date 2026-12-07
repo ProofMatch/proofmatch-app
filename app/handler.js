@@ -13,6 +13,7 @@ const chain = makeChain({ contractId: CONTRACT, secret: process.env.PROOFMATCH_S
 const ACCOUNT = /^G[A-Z2-7]{55}$/;
 const ID = /^[0-9a-f]{64}$/;
 const INDEX = readFileSync(new URL('public/index.html', import.meta.url));
+const FONT = readFileSync(new URL('public/dmsans.woff2', import.meta.url)); // self-hosted: no third-party font requests
 
 // shortcut: in-memory per-IP limiter, resets on restart; move to the proxy/edge when there is more than one instance.
 // shortcut: also per serverless instance on Vercel, so the effective limit is LIMIT x warm instances; add a WAF rule if abused.
@@ -69,8 +70,8 @@ function sharePage(id, c) {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>ProofMatch${c ? ` — holds ≥ ${esc(fmt(c.threshold))} ${esc(c.asset)}` : ''}</title>
 <meta property="og:title" content="${c ? `Verified: holds ≥ ${esc(fmt(c.threshold))} ${esc(c.asset)}` : 'ProofMatch'}">
-<style>body{font:16px/1.5 system-ui,sans-serif;max-width:640px;margin:3rem auto;padding:0 1rem;color:#111}.ok{color:#15803d;font-weight:600}.warn{background:#fef3c7;padding:.75rem 1rem;border-radius:8px}code{word-break:break-all;font-size:.85em}</style>
-</head><body>${body}<p><small>Proof id <code>${esc(id)}</code> · contract <a href="https://stellar.expert/explorer/${esc(NETWORK)}/contract/${esc(CONTRACT)}">${esc(CONTRACT.slice(0, 6))}…</a></small></p><p><a href="/">Make your own</a></p></body></html>`;
+<style>@font-face{font-family:"DM Sans";src:url(/dmsans.woff2) format("woff2");font-weight:300 700}*{box-sizing:border-box}body{font:16px/1.55 "DM Sans",Arial,sans-serif;-webkit-font-smoothing:antialiased;margin:0;min-height:100vh;padding:3rem 1.25rem;color:#f0f0f2;background:radial-gradient(ellipse 80% 60% at 50% 30%,#1a1a2e 0%,#111113 70%) #111113}main{max-width:640px;margin:0 auto}h1{font-size:40px;font-weight:500;letter-spacing:-1.2px;line-height:1.05;margin:.3em 0 .5em}p{color:hsla(0,0%,100%,.6)}a{color:#f0f0f2}.ok{color:#4ade80;font-weight:500;font-size:.8em;letter-spacing:.1em;text-transform:uppercase}.warn{background:hsla(0,0%,100%,.06);border:1px solid hsla(0,0%,100%,.08);padding:1rem 1.25rem;border-radius:1em}.warn b{color:#f0f0f2;font-weight:500}code{font-family:ui-monospace,Menlo,monospace;word-break:break-all;font-size:.85em}small{color:hsla(0,0%,100%,.35)}</style>
+</head><body><main><p><a href="/" style="text-decoration:none"><b>PROOF</b>MATCH</a></p>${body}<p><small>Proof id <code>${esc(id)}</code> · contract <a href="https://stellar.expert/explorer/${esc(NETWORK)}/contract/${esc(CONTRACT)}">${esc(CONTRACT.slice(0, 6))}…</a></small></p><p><a href="/">Make your own proof →</a></p></main></body></html>`;
 }
 
 const json = (res, code, obj) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify(obj)); };
@@ -79,6 +80,7 @@ export async function handler(req, res) {
   const { pathname } = new URL(req.url, 'http://x');
   try {
     if (req.method === 'GET' && pathname === '/') { res.writeHead(200, { 'content-type': 'text/html' }); return res.end(INDEX); }
+    if (req.method === 'GET' && pathname === '/dmsans.woff2') { res.writeHead(200, { 'content-type': 'font/woff2', 'cache-control': 'public, max-age=31536000, immutable' }); return res.end(FONT); }
     if (req.method === 'GET' && pathname === '/api/health') return json(res, 200, { ok: true, contract: CONTRACT, network: NETWORK });
     if (req.method === 'POST' && pathname === '/api/prove-from-account') {
       if (limited(clientIp(req), 'prove', 5)) return json(res, 429, { error: 'rate_limited' });

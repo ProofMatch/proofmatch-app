@@ -1,35 +1,208 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <title>ProofMatch — prove you have enough, without showing how much</title>
-<style>body{font:16px/1.5 system-ui,sans-serif;max-width:560px;margin:3rem auto;padding:0 1rem;color:#111}label{display:block;margin:1rem 0 .25rem;font-weight:600}input,select,button{font:inherit;padding:.5rem;width:100%;box-sizing:border-box}button{margin-top:1.25rem;background:#111;color:#fff;border:0;border-radius:6px;cursor:pointer}button:disabled{opacity:.5}#out{margin-top:1.5rem}.err{color:#b91c1c}small{color:#555}</style>
-</head><body>
-<h1>ProofMatch</h1>
-<p>Prove a Stellar testnet account holds at least a threshold of XLM. The share link shows the threshold, never the balance or the account.</p>
-<form id="f">
-  <label for="acct">Stellar account (G…)</label>
-  <input id="acct" required pattern="G[A-Z2-7]{55}" autocomplete="off" spellcheck="false">
-  <label for="tier">Threshold</label>
-  <select id="tier"><option>10</option><option>100</option><option selected>1000</option><option>10000</option><option>100000</option></select>
-  <button id="go">Generate proof</button>
-  <small>Takes 5–15 s: a Groth16 proof is generated, then verified in a real testnet transaction.</small>
-</form>
-<div id="out" role="status" aria-live="polite"></div>
+<meta name="description" content="Prove a Stellar account holds at least X XLM. A zero-knowledge proof is verified on-chain; the share link shows the threshold, never the balance or the account.">
+<meta property="og:title" content="ProofMatch — prove you have enough, without showing how much">
+<meta property="og:description" content="Zero-knowledge proof of funds, verified on Stellar.">
+<style>
+  @font-face { font-family:"DM Sans"; src:url(/dmsans.woff2) format("woff2"); font-weight:300 700; font-display:swap; }
+  :root { --bg:#111113; --bg2:#0a0a0c; --fg:#f0f0f2; --dim:hsla(0,0%,100%,.5); --faint:hsla(0,0%,100%,.35); --line:hsla(0,0%,100%,.08); --card:hsla(0,0%,100%,.06); --ok:#4ade80; --err:#f87171; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  html { scroll-behavior:smooth; }
+  body { font:400 16px/130% "DM Sans",Arial,sans-serif; -webkit-font-smoothing:antialiased; background:var(--bg); color:var(--fg); }
+  a { color:inherit; }
+  .wrap { padding-left:20px; padding-right:20px; }
+  .in { max-width:1100px; margin:0 auto; }
+  .h { font-size:36px; font-weight:500; letter-spacing:-1px; line-height:105%; }
+  .lead { font-size:20px; line-height:155%; color:var(--dim); }
+  .p { font-size:16px; line-height:155%; color:var(--dim); }
+  .muted { color:var(--faint); }
+  .eyebrow { font-size:.7em; font-weight:500; letter-spacing:.1em; text-transform:uppercase; color:var(--faint); }
+  .center { text-align:center; }
+  .grid { display:grid; gap:16px; }
+  .card { background:var(--card); border-radius:1em; padding:1.5em; }
+  .card-t { font-size:1.25em; font-weight:500; line-height:1.15; margin-bottom:.6em; }
+  code { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:.85em; word-break:break-all; }
+
+  .btn { display:inline-flex; align-items:center; gap:1em; background:var(--fg); color:var(--bg); border:0; cursor:pointer; text-decoration:none;
+         border-radius:2em; padding:.2em .25em .2em 1.1em; font:inherit; overflow:hidden; }
+  .btn:disabled { opacity:.5; cursor:progress; }
+  .btn-label { position:relative; overflow:hidden; height:1.3em; }
+  .btn-label span { display:block; transition:transform .3s ease; }
+  .btn-icon { position:relative; overflow:hidden; width:2.25em; height:2.25em; border-radius:50%; background:var(--bg); color:#fff; flex:none; }
+  .btn-icon svg { position:absolute; inset:0; margin:auto; width:1.1em; height:1.1em; transition:transform .3s ease; }
+  .btn-icon svg + svg { transform:translateX(-200%); }
+  .btn:not(:disabled):hover .btn-label span { transform:translateY(-100%); }
+  .btn:not(:disabled):hover .btn-icon svg:first-child { transform:translateX(200%); }
+  .btn:not(:disabled):hover .btn-icon svg + svg { transform:translateX(0); }
+  .btn:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible { outline:2px solid var(--fg); outline-offset:3px; }
+
+  .marquee-wrap { overflow:hidden; -webkit-mask-image:linear-gradient(90deg,transparent,#000 10%,#000 90%,transparent); mask-image:linear-gradient(90deg,transparent,#000 10%,#000 90%,transparent); }
+  .marquee-track { animation:scroll 30s linear infinite; display:flex; gap:3em; width:max-content; }
+  @keyframes scroll { to { transform:translateX(-50%) } }
+  @media (prefers-reduced-motion:reduce) { .marquee-track { animation:none } html { scroll-behavior:auto } }
+
+  form.prove { background:var(--card); border:1px solid var(--line); border-radius:1.25em; padding:1.25em; text-align:left; max-width:34em; margin:0 auto; }
+  label { display:block; font-size:.8em; color:var(--dim); margin-bottom:.4em; }
+  input, select { width:100%; font:inherit; color:var(--fg); background:var(--bg2); border:1px solid var(--line); border-radius:.75em; padding:.75em .9em; }
+  .row { display:grid; gap:12px; grid-template-columns:1fr; margin-bottom:1em; }
+  .actions { display:flex; flex-wrap:wrap; align-items:center; gap:1em; }
+  #out { margin-top:1em; font-size:.95em; line-height:150%; }
+  #out:empty { display:none; }
+  #out.ok { color:var(--ok); } #out.err { color:var(--err); }
+  #out a { color:var(--fg); }
+
+  @media (min-width:768px) {
+    .wrap { padding-left:40px; padding-right:40px; }
+    .h { font-size:52px; letter-spacing:-1.6px; }
+    .g2 { grid-template-columns:1fr 1fr; } .g3 { grid-template-columns:repeat(3,1fr); } .g4 { grid-template-columns:repeat(4,1fr); }
+    .row { grid-template-columns:2fr 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<header class="wrap" style="padding-top:20px;padding-bottom:20px">
+  <div class="in" style="display:flex;align-items:center;justify-content:space-between">
+    <a href="/" aria-label="ProofMatch home" style="display:flex;align-items:center;gap:8px;text-decoration:none">
+      <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><rect x="2" y="2" width="20" height="20" rx="5" fill="#f0f0f2"/><path d="M7 12.5l3.2 3.2L17 9" fill="none" stroke="#111113" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span style="font-size:22px;letter-spacing:-.8px;line-height:1"><b style="font-weight:700">PROOF</b><span style="font-weight:300">MATCH</span></span>
+    </a>
+    <nav style="display:flex;gap:1.25em;font-size:.95em;color:var(--dim)">
+      <a href="#how" style="text-decoration:none">How it works</a>
+      <a href="https://github.com/ProofMatch" style="text-decoration:none">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+<!-- Hero: the one primary action -->
+<section id="prove" class="wrap center" style="background:radial-gradient(ellipse 80% 60% at 50% 40%,#1a1a2e 0%,#111113 70%);padding-top:56px;padding-bottom:56px">
+  <div class="in">
+    <div class="eyebrow" style="margin-bottom:1.25em">Zero-knowledge proof of funds · Stellar testnet</div>
+    <h1 class="h" style="max-width:14em;margin:0 auto 20px">Prove you have enough. Never show how much.</h1>
+    <p class="lead" style="max-width:30em;margin:0 auto 2em;font-size:1.05em">Pick a threshold. ProofMatch proves your Stellar account holds at least that much XLM, verifies the proof on-chain, and gives you a link that shows the threshold — not your balance, not your account.</p>
+    <form class="prove" id="f" novalidate>
+      <div class="row">
+        <div><label for="acct">Stellar account</label><input id="acct" required pattern="G[A-Z2-7]{55}" placeholder="G…" autocomplete="off" spellcheck="false" aria-describedby="out"></div>
+        <div><label for="tier">Holds at least</label>
+          <select id="tier"><option value="10">10 XLM</option><option value="100">100 XLM</option><option value="1000" selected>1,000 XLM</option><option value="10000">10,000 XLM</option><option value="100000">100,000 XLM</option></select></div>
+      </div>
+      <div class="actions">
+        <button class="btn" id="go"><span class="btn-label"><span>Generate proof</span><span>Generate proof</span></span><span class="btn-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M13 6l6 6-6 6"/></svg><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span></button>
+        <span class="muted" style="font-size:.8em">Takes about 5–15 s. Testnet only.</span>
+      </div>
+      <div id="out" role="status" aria-live="polite"></div>
+    </form>
+  </div>
+</section>
+
+<!-- Built on -->
+<section class="wrap" style="display:flex;align-items:center;background:var(--bg2);border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding-top:1.5em;padding-bottom:1.5em;padding-right:0">
+  <div class="eyebrow" style="padding-right:2em;white-space:nowrap">Built on</div>
+  <div class="marquee-wrap" style="flex:1">
+    <div class="marquee-track" style="font-size:.9em;color:var(--dim)" aria-label="Stellar, Soroban, BLS12-381 host functions, Groth16, Circom, snarkjs, Horizon, Stellar RPC">
+      <span>Stellar</span><span>Soroban</span><span>CAP-0059 BLS12-381</span><span>Groth16</span><span>Circom</span><span>snarkjs</span><span>Horizon</span><span>Stellar RPC</span>
+      <span aria-hidden="true">Stellar</span><span aria-hidden="true">Soroban</span><span aria-hidden="true">CAP-0059 BLS12-381</span><span aria-hidden="true">Groth16</span><span aria-hidden="true">Circom</span><span aria-hidden="true">snarkjs</span><span aria-hidden="true">Horizon</span><span aria-hidden="true">Stellar RPC</span>
+    </div>
+  </div>
+</section>
+
+<!-- How it works -->
+<section id="how" class="wrap" style="background:radial-gradient(ellipse 70% 50% at 50% 50%,#10101a 0%,#0a0a0c 70%);padding-top:80px;padding-bottom:80px">
+  <div class="in">
+    <h2 class="h center" style="max-width:12em;margin:0 auto">From balance to share link.</h2>
+    <div class="grid g4" style="margin-top:3em">
+      <div class="card"><div class="eyebrow" style="margin-bottom:.8em">Step 01</div><div class="card-t">Read</div><p class="p">The server reads the account's live XLM balance from Horizon. It is never logged, stored or returned.</p></div>
+      <div class="card"><div class="eyebrow" style="margin-bottom:.8em">Step 02</div><div class="card-t">Prove</div><p class="p">A Groth16 proof over BLS12-381 shows balance ≥ threshold. Both are range-checked to 64 bits inside the circuit.</p></div>
+      <div class="card"><div class="eyebrow" style="margin-bottom:.8em">Step 03</div><div class="card-t">Verify on-chain</div><p class="p">The ProofMatch Soroban contract runs the pairing check and stores only the threshold, asset, attester and time.</p></div>
+      <div class="card"><div class="eyebrow" style="margin-bottom:.8em">Step 04</div><div class="card-t">Share</div><p class="p">You get a link anyone can open. It reads the result from the chain, so it can't be edited after the fact.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- Trust model -->
+<section class="wrap" style="background:radial-gradient(ellipse 70% 60% at 50% 50%,#141420 0%,#111113 70%);padding-top:80px;padding-bottom:80px">
+  <div class="in">
+    <h2 class="h center" style="max-width:13em;margin:0 auto">What a link proves — and what it doesn't.</h2>
+    <div class="grid g2" style="margin-top:3em">
+      <div class="card"><div class="card-t" style="color:var(--ok)">Proved by cryptography</div><p class="p">A balance at or above the threshold was fed into the circuit, and the contract verified the proof for exactly that threshold. A proof for ≥ 1,000 can't be relabelled ≥ 100,000.</p></div>
+      <div class="card"><div class="card-t" style="color:var(--ok)">Never revealed</div><p class="p">The share link and the chain hold no balance and no account — only the threshold, the asset, the attester's address and when it was stored.</p></div>
+      <div class="card"><div class="card-t">Trusted, not proved</div><p class="p">The circuit can't see where the balance came from. You trust the server that read it from Horizon; its address is shown on every proof as the attester.</p></div>
+      <div class="card"><div class="card-t">Not yet enforced</div><p class="p">Nothing proves the person sharing a link controls the wallet, and the trusted setup was run by a single party. Both are open issues; this is a testnet demo.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- Who it's for -->
+<section class="wrap" style="background:var(--bg);padding-top:80px;padding-bottom:80px">
+  <div class="in">
+    <div class="center"><h2 class="h" style="max-width:12em;margin:0 auto">When "trust me" isn't enough.</h2>
+      <p class="lead" style="max-width:30em;margin:1em auto 0">Anywhere someone needs to know you can cover an amount, but has no business knowing your net worth.</p></div>
+    <div class="grid g3" style="margin-top:3em">
+      <div class="card"><div class="card-t">OTC and P2P deals</div><p class="p">Show a counterparty you can settle before they commit, without exposing your treasury.</p></div>
+      <div class="card"><div class="card-t">Deposits and access</div><p class="p">Meet a minimum-holding requirement for a rental, a pool or a gated community with one link.</p></div>
+      <div class="card"><div class="card-t">Grants and bounties</div><p class="p">Prove eligibility thresholds to a program without handing over your wallet history.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- Open source -->
+<section class="wrap" style="background:radial-gradient(ellipse 70% 50% at 50% 50%,#10101a 0%,#0a0a0c 70%);padding-top:80px;padding-bottom:80px">
+  <div class="in grid g2" style="gap:2.5em;align-items:start">
+    <div>
+      <h2 class="h">Open source, end to end.</h2>
+      <p class="lead" style="margin-top:.75em">Circuit, contract and app are MIT-licensed, tested in CI on every pull request, and have scoped issues open for contributors.</p>
+      <p class="p" style="margin-top:1.25em">Contract on testnet: <a href="https://stellar.expert/explorer/testnet/contract/CBZYYGO2HUJJZSMQSXJLQ7N7S5NIQ34K7RSW3NXIG44KJWNLTX6JMUUB"><code>CBZYYGO2…TX6JMUUB</code></a></p>
+    </div>
+    <div class="grid">
+      <a class="card" href="https://github.com/ProofMatch/proofmatch-circuits" style="text-decoration:none"><div class="card-t">proofmatch-circuits ↗</div><p class="p">Circom circuit, Groth16 artifacts and the Soroban encoding of the verifying key.</p></a>
+      <a class="card" href="https://github.com/ProofMatch/proofmatch-contracts" style="text-decoration:none"><div class="card-t">proofmatch-contracts ↗</div><p class="p">One Soroban contract: Groth16 verifier and proof registry, key fixed at deploy.</p></a>
+      <a class="card" href="https://github.com/ProofMatch/proofmatch-app" style="text-decoration:none"><div class="card-t">proofmatch-app ↗</div><p class="p">This site: Horizon read, proving, and on-chain submission via stellar-sdk.</p></a>
+    </div>
+  </div>
+</section>
+
+<!-- CTA -->
+<section class="wrap center" style="background:radial-gradient(ellipse 70% 55% at 50% 40%,#1a1a2e 0%,transparent 70%),#111113;padding-top:80px;padding-bottom:80px">
+  <h2 class="h">Try it on testnet.</h2>
+  <p class="lead" style="max-width:28em;margin:1em auto 1.75em;font-size:1.05em">No wallet connection, no sign-up. Paste a testnet account and pick a threshold.</p>
+  <a href="#prove" class="btn"><span class="btn-label"><span>Generate a proof</span><span>Generate a proof</span></span><span class="btn-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 19V5M6 11l6-6 6 6"/></svg><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 19V5M6 11l6-6 6 6"/></svg></span></a>
+</section>
+</main>
+
+<footer class="wrap" style="background:var(--bg2);padding-top:40px;padding-bottom:40px;border-top:1px solid var(--line)">
+  <div class="in" style="display:flex;flex-wrap:wrap;gap:1em 2em;justify-content:space-between;font-size:.85em;color:var(--faint)">
+    <span><b style="font-weight:700;color:var(--fg)">PROOF</b><span style="font-weight:300;color:var(--fg)">MATCH</span> · Testnet demo · Not audited · MIT</span>
+    <span style="display:flex;gap:1.25em"><a href="https://github.com/ProofMatch">GitHub</a><a href="https://github.com/ProofMatch/proofmatch-app/security/advisories/new">Report a vulnerability</a></span>
+  </div>
+</footer>
+
 <script>
-const f = document.getElementById('f'), out = document.getElementById('out'), go = document.getElementById('go');
+const f = document.getElementById('f'), out = document.getElementById('out'), go = document.getElementById('go'), acct = document.getElementById('acct'), tier = document.getElementById('tier');
+const say = (cls, ...nodes) => { out.className = cls; out.replaceChildren(...nodes); };
+const link = (href, text) => Object.assign(document.createElement('a'), { href, textContent: text });
 f.onsubmit = async (e) => {
-  e.preventDefault(); go.disabled = true; out.textContent = 'Proving and verifying on-chain…';
+  e.preventDefault();
+  if (!acct.checkValidity()) return say('err', 'Enter a Stellar account: G followed by 55 characters.');
+  go.disabled = true; say('', 'Proving and verifying on-chain…');
   try {
     const r = await fetch('/api/prove-from-account', { method: 'POST', headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ accountId: acct.value.trim(), threshold: tier.value }) });
     const j = await r.json();
     if (j.verified) {
-      const link = location.origin + j.url;
-      out.innerHTML = '';
-      const a = Object.assign(document.createElement('a'), { href: link, textContent: link });
-      out.append('Verified on-chain. Share: ', a);
-    } else if (j.reason === 'below_threshold') out.textContent = 'This account holds less than ' + tier.value + ' XLM, so no proof can exist.';
-    else { out.className = 'err'; out.textContent = ({ account_not_found: 'That account does not exist on testnet.', rate_limited: 'Too many requests. Try again in a minute.', invalid_account: 'That is not a valid G… address.' })[j.error] || 'Something went wrong: ' + (j.detail || j.error); }
-  } catch { out.className = 'err'; out.textContent = 'Network error.'; }
+      const url = location.origin + j.url;
+      say('ok', 'Verified on-chain. Share: ', link(url, url), document.createElement('br'),
+        link('https://stellar.expert/explorer/testnet/tx/' + j.txHash, 'View the transaction ↗'));
+    } else if (j.reason === 'below_threshold') say('err', 'This account holds less than ' + Number(tier.value).toLocaleString() + ' XLM, so no proof can exist.');
+    else say('err', ({ account_not_found: 'That account does not exist on testnet.', rate_limited: 'Too many requests. Try again in a minute.',
+      invalid_account: 'That is not a valid G… address.' })[j.error] || 'Something went wrong. Please try again.');
+  } catch { say('err', 'Network error. Please try again.'); }
   go.disabled = false;
 };
 </script>
-</body></html>
+</body>
+</html>
