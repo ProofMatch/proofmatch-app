@@ -2,7 +2,15 @@
   "name": "proofmatch-app",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=22" },
-  "scripts": { "start": "node app/server.js", "test": "node --test scripts/*.test.js" },
-  "dependencies": { "snarkjs": "0.7.6" }
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node app/server.js",
+    "test": "node --test scripts/*.test.js"
+  },
+  "dependencies": {
+    "@stellar/stellar-sdk": "^17.5.0",
+    "snarkjs": "0.7.6"
+  }
 }
