@@ -12,4 +12,4 @@ jobs:
         with: { node-version: 22, cache: npm }
       - run: npm ci
       - run: npm test
-      - run: node --check app/server.js
+      - run: node --check app/handler.js && node --check app/server.js
