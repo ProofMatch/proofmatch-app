@@ -61,7 +61,7 @@
   #out { margin-top:1em; font-size:.95em; line-height:150%; }
   #out:empty { display:none; }
   #out.ok { color:var(--ok); } #out.err { color:var(--err); }
-  #out a { color:var(--fg); }
+  #out a { color:var(--fg); overflow-wrap:anywhere; } /* 64-char proof ids must wrap on phones */
   .share { margin:.6em 0; font:inherit; font-size:.95em; color:var(--bg); background:var(--ok); border:0; border-radius:2em; padding:.7em 1.4em; min-height:44px; cursor:pointer; }
 
   @media (min-width:768px) {
@@ -221,6 +221,7 @@ f.onsubmit = async (e) => {
       invalid_account: 'That is not a valid G… address.' })[j.error] || 'Something went wrong. Please try again.');
   } catch { say('err', 'Network error. Please try again.'); }
   go.disabled = false;
+  out.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); // result is below the fold on small phones
 };
 </script>
 </body>
