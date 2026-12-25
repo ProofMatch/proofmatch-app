@@ -103,3 +103,20 @@ test('share page escapes on-chain strings', async (t) => {
   assert.ok(!html.includes('<script>x') && !html.includes('<img src=x>'));
   assert.ok(html.includes('&#60;script&#62;'));
 });
+
+test('pasted account with whitespace or lower case is normalised, not rejected', async (t) => {
+  const seen = [];
+  const s = await serve({ fetchFn: async (url) => { seen.push(url); return new Response(JSON.stringify({ balances: [{ asset_type: 'native', balance: BALANCE }] }), { status: 200 }); } }); t.after(s.close);
+  for (const accountId of [` ${ACCT}\n`, ACCT.toLowerCase(), ACCT.slice(0, 28) + ' ' + ACCT.slice(28)]) {
+    const j = await (await s.post({ accountId, threshold: '1' })).json();
+    assert.equal(j.verified, true, JSON.stringify(accountId));
+  }
+  assert.ok(seen.every((u) => u.endsWith('/accounts/' + ACCT)), 'Horizon gets the canonical id');
+});
+
+test('non-string or still-malformed account is rejected after normalising', async (t) => {
+  for (const accountId of [123, ['G'], { a: 1 }, null, ACCT + 'A', ACCT.replace('G', 'S'), ACCT.slice(0, 55) + '1']) {
+    const s = await serve({ fetchFn: async () => assert.fail('Horizon must not be called') }); t.after(s.close); // fresh limiter per case
+    assert.equal((await (await s.post({ accountId, threshold: '1' })).json()).error, 'invalid_account', JSON.stringify(accountId));
+  }
+});

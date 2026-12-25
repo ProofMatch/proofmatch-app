@@ -42,6 +42,7 @@ async function nativeBalance(accountId) {
 }
 
 async function proveFromAccount({ accountId, threshold }) {
+  accountId = typeof accountId === 'string' ? accountId.replace(/\s+/g, '').toUpperCase() : ''; // tolerate pasted whitespace and case
   if (!ACCOUNT.test(accountId || '')) return [400, { error: 'invalid_account' }];
   let t; try { t = toStroops(threshold); } catch (e) { return [400, { error: 'invalid_threshold', detail: e.message }]; }
   if (t === 0n) return [400, { error: 'invalid_threshold', detail: 'threshold must be > 0' }];
