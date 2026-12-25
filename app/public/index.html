@@ -3,6 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#111113">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="ProofMatch">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
 <title>ProofMatch — prove you have enough, without showing how much</title>
 <meta name="description" content="Prove a Stellar account holds at least X XLM. A zero-knowledge proof is verified on-chain; the share link shows the threshold, never the balance or the account.">
 <meta property="og:title" content="ProofMatch — prove you have enough, without showing how much">
@@ -53,7 +61,8 @@
   #out { margin-top:1em; font-size:.95em; line-height:150%; }
   #out:empty { display:none; }
   #out.ok { color:var(--ok); } #out.err { color:var(--err); }
-  #out a { color:var(--fg); }
+  #out a { color:var(--fg); overflow-wrap:anywhere; } /* 64-char proof ids must wrap on phones */
+  .share { margin:.6em 0; font:inherit; font-size:.95em; color:var(--bg); background:var(--ok); border:0; border-radius:2em; padding:.7em 1.4em; min-height:44px; cursor:pointer; }
 
   @media (min-width:768px) {
     .wrap { padding-left:40px; padding-right:40px; }
@@ -87,7 +96,7 @@
     <p class="lead" style="max-width:30em;margin:0 auto 2em;font-size:1.05em">Pick a threshold. ProofMatch proves your Stellar account holds at least that much XLM, verifies the proof on-chain, and gives you a link that shows the threshold — not your balance, not your account.</p>
     <form class="prove" id="f" novalidate>
       <div class="row">
-        <div><label for="acct">Stellar account</label><input id="acct" required pattern="G[A-Z2-7]{55}" placeholder="G…" autocomplete="off" spellcheck="false" aria-describedby="out"></div>
+        <div><label for="acct">Stellar account</label><input id="acct" required pattern="G[A-Z2-7]{55}" placeholder="G…" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" aria-describedby="out"></div>
         <div><label for="tier">Holds at least</label>
           <select id="tier"><option value="10">10 XLM</option><option value="100">100 XLM</option><option value="1000" selected>1,000 XLM</option><option value="10000">10,000 XLM</option><option value="100000">100,000 XLM</option></select></div>
       </div>
@@ -185,23 +194,34 @@
 const f = document.getElementById('f'), out = document.getElementById('out'), go = document.getElementById('go'), acct = document.getElementById('acct'), tier = document.getElementById('tier');
 const say = (cls, ...nodes) => { out.className = cls; out.replaceChildren(...nodes); };
 const link = (href, text) => Object.assign(document.createElement('a'), { href, textContent: text });
+// Phones: open the native share sheet; elsewhere, or if sharing is unavailable, copy the link.
+const shareBtn = (url) => {
+  const b = Object.assign(document.createElement('button'), { type: 'button', className: 'share', textContent: navigator.share ? 'Share link' : 'Copy link' });
+  b.onclick = async () => {
+    if (navigator.share) { try { return await navigator.share({ title: 'ProofMatch proof', url }); } catch (e) { if (e.name === 'AbortError') return; } }
+    try { await navigator.clipboard.writeText(url); b.textContent = 'Copied ✓'; } catch { b.textContent = 'Press and hold the link to copy'; }
+  };
+  return b;
+};
 f.onsubmit = async (e) => {
   e.preventDefault();
+  acct.value = acct.value.replace(/\s+/g, '').toUpperCase(); // phone pastes often carry spaces/newlines; StrKeys are upper-case base32
   if (!acct.checkValidity()) return say('err', 'Enter a Stellar account: G followed by 55 characters.');
   go.disabled = true; say('', 'Proving and verifying on-chain…');
   try {
     const r = await fetch('/api/prove-from-account', { method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ accountId: acct.value.trim(), threshold: tier.value }) });
+      body: JSON.stringify({ accountId: acct.value, threshold: tier.value }) });
     const j = await r.json();
     if (j.verified) {
       const url = location.origin + j.url;
-      say('ok', 'Verified on-chain. Share: ', link(url, url), document.createElement('br'),
+      say('ok', 'Verified on-chain. Share: ', link(url, url), document.createElement('br'), shareBtn(url), document.createElement('br'),
         link('https://stellar.expert/explorer/testnet/tx/' + j.txHash, 'View the transaction ↗'));
     } else if (j.reason === 'below_threshold') say('err', 'This account holds less than ' + Number(tier.value).toLocaleString() + ' XLM, so no proof can exist.');
     else say('err', ({ account_not_found: 'That account does not exist on testnet.', rate_limited: 'Too many requests. Try again in a minute.',
       invalid_account: 'That is not a valid G… address.' })[j.error] || 'Something went wrong. Please try again.');
   } catch { say('err', 'Network error. Please try again.'); }
   go.disabled = false;
+  out.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); // result is below the fold on small phones
 };
 </script>
 </body>

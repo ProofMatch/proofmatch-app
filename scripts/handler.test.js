@@ -103,3 +103,50 @@ test('share page escapes on-chain strings', async (t) => {
   assert.ok(!html.includes('<script>x') && !html.includes('<img src=x>'));
   assert.ok(html.includes('&#60;script&#62;'));
 });
+
+test('pasted account with whitespace or lower case is normalised, not rejected', async (t) => {
+  const seen = [];
+  const s = await serve({ fetchFn: async (url) => { seen.push(url); return new Response(JSON.stringify({ balances: [{ asset_type: 'native', balance: BALANCE }] }), { status: 200 }); } }); t.after(s.close);
+  for (const accountId of [` ${ACCT}\n`, ACCT.toLowerCase(), ACCT.slice(0, 28) + ' ' + ACCT.slice(28)]) {
+    const j = await (await s.post({ accountId, threshold: '1' })).json();
+    assert.equal(j.verified, true, JSON.stringify(accountId));
+  }
+  assert.ok(seen.every((u) => u.endsWith('/accounts/' + ACCT)), 'Horizon gets the canonical id');
+});
+
+test('non-string or still-malformed account is rejected after normalising', async (t) => {
+  for (const accountId of [123, ['G'], { a: 1 }, null, ACCT + 'A', ACCT.replace('G', 'S'), ACCT.slice(0, 55) + '1']) {
+    const s = await serve({ fetchFn: async () => assert.fail('Horizon must not be called') }); t.after(s.close); // fresh limiter per case
+    assert.equal((await (await s.post({ accountId, threshold: '1' })).json()).error, 'invalid_account', JSON.stringify(accountId));
+  }
+});
+
+test('installable on phones: manifest, icons and head tags are served', async (t) => {
+  const s = await serve(); t.after(s.close);
+  const m = await fetch(s.base + '/manifest.webmanifest');
+  assert.equal(m.headers.get('content-type'), 'application/manifest+json');
+  const man = await m.json();
+  assert.equal(man.display, 'standalone');
+  assert.equal(man.start_url, '/');
+  for (const i of [...man.icons.map((x) => x.src), '/apple-touch-icon.png']) {
+    const r = await fetch(s.base + i);
+    assert.equal(r.status, 200, i);
+    assert.equal(r.headers.get('content-type'), 'image/png', i);
+    assert.deepEqual([...new Uint8Array(await r.arrayBuffer()).slice(0, 4)], [0x89, 0x50, 0x4e, 0x47], `${i} is a PNG`);
+  }
+  for (const page of ['/', '/v/' + ID]) {
+    const html = await (await fetch(s.base + page)).text();
+    assert.match(html, /<link rel="manifest" href="\/manifest.webmanifest">/, page);
+    assert.match(html, /<link rel="apple-touch-icon" href="\/apple-touch-icon.png">/, page);
+    assert.match(html, /<meta name="theme-color"/, page);
+  }
+});
+
+test('static allow-list does not serve other files or traverse paths', async (t) => {
+  const s = await serve(); t.after(s.close);
+  for (const p of ['/index.html', '/handler.js', '/../handler.js', '/%2e%2e/handler.js', '/manifest.webmanifest/x', '/icon-999.png', '/.env.local']) {
+    const r = await fetch(s.base + p);
+    assert.equal(r.status, 404, p);
+  }
+  assert.equal((await fetch(s.base + '/icon-192.png', { method: 'POST' })).status, 404);
+});
