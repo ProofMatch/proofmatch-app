@@ -46,6 +46,8 @@ The live run needs the variables above, and a browser: `npx playwright install c
 
 After editing `web/` or `app/amount.js`, run `npm run bundle` and commit `app/public/*.js`.
 
+To deploy or roll back, see [docs/DEPLOY.md](docs/DEPLOY.md).
+
 ## What a link proves
 
 | Claim | What backs it |
