@@ -28,5 +28,5 @@ test('fmt is exact and round-trips', () => {
 
 test('typed amounts: a decimal comma is refused, never misread', () => {
   for (const [text, want] of [['1500', 15_000_000_000n], ['1,500', 15_000_000_000n], [' 12,345,678.5 ', 123_456_785_000_000n], ['0.5', 5_000_000n]]) assert.equal(parseAmount(text), want, text);
-  for (const bad of ['1,5', '0,5', '1000,50', '1.500,00', '1,50,000', ',', '', '0', 'abc', '-1', '1e5']) assert.equal(parseAmount(bad), null, bad);
+  for (const bad of ['1,5', '0,5', '0,500', '00,500', '1000,50', '1.500,00', '1,50,000', ',', '', '0', 'abc', '-1', '1e5']) assert.equal(parseAmount(bad), null, bad);
 });

@@ -13,6 +13,7 @@ const file = (f) => readFileSync(new URL('public/' + f, import.meta.url));
 // Fixed allow-list of static files (no path joins, so no traversal). Icons + manifest make the site installable on phones.
 const asset = (f, type, cache) => ({ body: file(f), headers: { 'content-type': type, 'cache-control': cache } });
 const DAY = 'public, max-age=86400', YEAR = 'public, max-age=31536000, immutable', REVALIDATE = 'no-cache';
+const LOW_FEES = toStroops('50'); // several hundred proofs of warning
 const HTML = 'text/html; charset=utf-8', JS = 'text/javascript; charset=utf-8';
 const STATIC = new Map([
   ['/', asset('index.html', HTML, REVALIDATE)],
@@ -97,17 +98,21 @@ export function createHandler({ contract, network, horizon, chain, secret, origi
     return r.json();
   }
 
+  const xlm = (account) => toStroops(account.balances.find((b) => b.asset_type === 'native').balance);
+
   async function createProof({ account, signers }, t, note) {
     const deadline = Date.now() + REQUEST_BUDGET;
     const onChain = await fetchAccount(account);
     if (!onChain) return [404, { error: 'account_not_found' }];
     if (!controls(onChain, signers)) return [401, { error: 'sign_in_required' }]; // signer removed since sign-in
-    const balance = toStroops(onChain.balances.find((b) => b.asset_type === 'native').balance); // never logged, stored or returned
+    const balance = xlm(onChain); // never logged, stored or returned
     if (balance < t) return [200, { verified: false, reason: 'below_threshold' }]; // no witness exists; not an error
 
     const { proof } = await prover(balance, t);
     const p = proofArg(proof), id = createHash('sha256').update(Buffer.from(p.a + p.b + p.c, 'hex')).digest('hex'); // as the contract computes it
     const result = { id, url: `/v/${id}`, threshold: t.toString(), asset: 'XLM', note };
+    // Counted only here, where a fee is about to be paid: requests that cost nothing must not lock others out.
+    if (limited('all', 'global', 30)) return [503, { error: 'busy' }];
     let txHash;
     try { ({ txHash } = await chain.write('verify_and_store', [proofScVal(p), u64(t), sym('XLM'), str(note)], deadline)); } catch (e) {
       if (e.code === 'BUSY') return [503, { error: 'busy' }];
@@ -142,9 +147,11 @@ export function createHandler({ contract, network, horizon, chain, secret, origi
       let ok = false;
       try { ok = (await chain.read('attester')) === chain.attester; } catch (e) { console.error(`health: ${e.message}`); }
       if (!ok) console.error('health: contract unreachable, or its attester is not PROOFMATCH_SECRET');
-      health = { at: Date.now(), ok };
+      let fees = 'unknown'; // proofs stop when the attester cannot pay, so warn while there is time to refill
+      try { const a = await fetchAccount(chain.attester); fees = a && xlm(a) >= LOW_FEES ? 'ok' : 'low'; } catch (e) { console.error(`health: ${e.message}`); }
+      health = { at: Date.now(), ok, fees };
     }
-    return health.ok;
+    return health;
   }
 
   const POSTS = {
@@ -162,12 +169,14 @@ export function createHandler({ contract, network, horizon, chain, secret, origi
     '/api/proofs': { bucket: 'prove', limit: 5, run: async (req, body) => {
       const session = auth.session(req);
       if (!session) return [401, { error: 'sign_in_required' }];
+      // Another tab may have signed in with a different wallet. Never prove one the user is not looking at.
+      if (body.account !== undefined && body.account !== session.account) return [409, { error: 'account_changed' }];
       let t; try { t = toStroops(body.threshold); } catch (e) { return [400, { error: 'invalid_threshold', detail: e.message }]; }
       if (t === 0n) return [400, { error: 'invalid_threshold', detail: 'threshold must be > 0' }];
       const note = cleanNote(body.note);
       if (note === null) return [400, { error: 'invalid_note' }];
-      // Every proof costs us a fee, so also cap what one account, or everyone together, can spend per instance.
-      if (limited(session.account, 'account', 5) || limited('all', 'global', 30)) return [429, { error: 'rate_limited' }];
+      // Every proof costs us a fee, so also cap what one account can ask for.
+      if (limited(session.account, 'account', 5)) return [429, { error: 'rate_limited' }];
       return createProofOnce(session, t, note);
     } },
   };
@@ -182,7 +191,7 @@ export function createHandler({ contract, network, horizon, chain, secret, origi
     const wantsPage = isGet && !pathname.startsWith('/api/');
     try {
       if (isGet && STATIC.has(pathname)) { const a = STATIC.get(pathname); return send(res, 200, a.headers['content-type'], a.body, a.headers); }
-      if (isGet && pathname === '/api/health') { const ok = await checkHealth(); return json(res, ok ? 200 : 503, { ok, contract, network }); }
+      if (isGet && pathname === '/api/health') { const { ok, fees } = await checkHealth(); return json(res, ok ? 200 : 503, { ok, fees, contract, network }); }
       if (isGet && pathname === '/api/session') return json(res, 200, { account: auth.session(req)?.account ?? null, network, horizon });
 
       const route = req.method === 'POST' && Object.hasOwn(POSTS, pathname) && POSTS[pathname];

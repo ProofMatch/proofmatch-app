@@ -14,10 +14,10 @@ export function fmt(stroops) {
   return (s / 10_000_000n).toLocaleString('en-US') + (f ? '.' + f : '');
 }
 
-// What a person typed -> stroops, or null. Commas count only as thousands separators: reading "1,5" as 15 would
+// What a person typed -> stroops, or null. Commas count only as thousands separators: reading "1,5" as 15, or "0,500" as 500, would
 // publish the wrong amount for good.
 export function parseAmount(text) {
   const s = String(text).trim();
-  if (s.includes(',') && !/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(s)) return null;
+  if (s.includes(',') && !/^[1-9]\d{0,2}(,\d{3})+(\.\d+)?$/.test(s)) return null;
   try { return toStroops(s.replace(/,/g, '')) || null; } catch { return null; }
 }

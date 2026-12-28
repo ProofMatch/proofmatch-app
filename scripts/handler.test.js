@@ -145,8 +145,17 @@ test('the account always comes from the session, never the request body', async 
   const seen = [];
   const s = await serve({ fetchFn: async (url) => { seen.push(url); return ok()(); } }); t.after(s.close);
   await s.signIn();
-  await s.prove({ account: STRANGER.publicKey(), accountId: STRANGER.publicKey(), threshold: '1' });
+  await s.prove({ accountId: STRANGER.publicKey(), threshold: '1' });
   assert.ok(seen.length && seen.every((u) => u.endsWith('/accounts/' + ACCT)));
+});
+
+test('another tab switched wallets: refused, never proved for the wrong one', async (t) => {
+  const s = await serve(); t.after(s.close);
+  await s.signIn();
+  const r = await s.prove({ account: STRANGER.publicKey(), threshold: '1' });
+  assert.equal(r.status, 409); assert.equal((await r.json()).error, 'account_changed');
+  assert.equal(s.calls.prove, 0);
+  assert.equal((await s.prove({ account: ACCT, threshold: '1' })).status, 200);
 });
 
 test('rejects malformed input before proving', async (t) => {
@@ -270,6 +279,16 @@ test('behind a proxy: rotating invented headers does not beat the limit, and nei
   }
 });
 
+test('requests that cost nothing cannot lock others out, but paid ones are capped overall', async (t) => {
+  const s = await serve({ trustProxy: true, fetchFn: async (u) => { const key = u.split('/').at(-1); return ok({ signers: [{ key, weight: 1, type: 'ed25519_public_key' }] })(); } }); t.after(s.close);
+  const from = (ip, threshold) => s.post('/api/proofs', { threshold }, { 'x-forwarded-for': ip });
+  const wallet = async (ip) => { const kp = Keypair.random(), xdr = (await (await s.post('/api/auth/challenge', { account: kp.publicKey() }, { 'x-forwarded-for': ip })).json()).xdr; await s.post('/api/auth/verify', { xdr: sign(xdr, kp) }, { 'x-forwarded-for': ip }); };
+  for (let i = 0; i < 7; i++) { await wallet(`10.0.0.${i}`); for (let k = 0; k < 5; k++) await from(`10.0.0.${i}`, '999999'); }
+  const codes = [];
+  for (let i = 0; i < 7; i++) { await wallet(`10.0.1.${i}`); for (let k = 0; k < 5; k++) codes.push((await from(`10.0.1.${i}`, String(k + 1))).status); }
+  assert.deepEqual([codes.filter((c) => c === 200).length, codes.filter((c) => c === 503).length], [30, 5]);
+});
+
 test('oversized body is 413 and non-JSON content types are 415', async (t) => {
   const s = await serve(); t.after(s.close);
   assert.equal((await s.prove(JSON.stringify({ pad: 'x'.repeat(9000) }))).status, 413);
@@ -304,6 +323,12 @@ test('security headers are on every kind of response', async (t) => {
     assert.equal(h.get('x-content-type-options'), 'nosniff', p);
     assert.equal(h.get('referrer-policy'), 'no-referrer', p);
   }
+});
+
+test('health reports when the fee account needs a refill, without calling the site down', async (t) => {
+  const at = async (balance) => { const s = await serve({ chain: { read: async () => SERVER.publicKey() }, fetchFn: ok({ balances: [{ asset_type: 'native', balance }] }) }); t.after(s.close); const r = await fetch(s.base + '/api/health'); return [r.status, (await r.json()).fees]; };
+  assert.deepEqual(await at('50.0000000'), [200, 'ok']);
+  assert.deepEqual(await at('49.9999999'), [200, 'low']);
 });
 
 test('health is 503 when the contract is pinned to a different attester', async (t) => {

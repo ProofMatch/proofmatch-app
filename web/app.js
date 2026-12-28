@@ -13,6 +13,7 @@ const MESSAGES = {
   bad_signature: 'The signature does not give control of this account. Sign with a key that can approve payments from it.',
   account_not_found: 'This account does not exist on Stellar testnet yet.',
   invalid_threshold: 'Enter an amount above 0, such as 1,500 or 0.5. Use a dot for decimals, up to 7 places.',
+  account_changed: 'You signed in with a different wallet in another tab. Check the account above, then try again.',
   busy: 'Many people are making proofs right now. Nothing was sent. Try again in a minute.',
   invalid_note: '“Made for” can use up to 60 letters, numbers and basic punctuation. Links are not allowed.',
   sign_in_required: 'Your sign-in expired. Sign in again.',
@@ -76,9 +77,12 @@ async function signIn(kind) {
     const wallet = await wallets[kind]({ passphrase });
     if (mine !== attempt) return;
     const { xdr } = await api('/api/auth/challenge', { account: wallet.address });
+    if (mine !== attempt) return;
     const signed = await wallet.sign(xdr);
     if (mine !== attempt) return;
-    session.account = (await api('/api/auth/verify', { xdr: signed })).account;
+    const { account } = await api('/api/auth/verify', { xdr: signed });
+    if (mine !== attempt) return;
+    session.account = account;
     if (kind === 'test' && (await loadBalance()) === null) await fund($('signin-status'));
     status($('signin-status'));
     await enter();
@@ -116,6 +120,7 @@ async function enter() {
     if (best && (parseAmount($('amount').value) ?? 0n) > balance) $('amount').value = best;
   }
   drawChips(known); drawHistory(); show('signedin');
+  recheckPending(session.account);
 }
 function signedOut(message) {
   session.account = null; balance = null;
@@ -142,13 +147,18 @@ $('make').onsubmit = async (e) => {
   e.preventDefault();
   const el = $('make-status'), t = parseAmount($('amount').value);
   if (!t) return status(el, MESSAGES.invalid_threshold, 'err');
+  const account = session.account, current = () => session.account === account; // this proof belongs to the wallet on screen now
   $('go').disabled = true;
   status(el, 'Making your proof and checking it on Stellar. This usually takes about 10 seconds.', 'spin');
   try {
-    const j = await api('/api/proofs', { threshold: fmt(t).replace(/,/g, ''), note: $('note').value });
+    const j = await api('/api/proofs', { account, threshold: fmt(t).replace(/,/g, ''), note: $('note').value });
     if (!j.verified && !j.pending) return status(el, `This wallet holds less than ${fmt(t)} XLM. Choose a smaller amount.`, 'err');
-    remember({ id: j.id, threshold: j.threshold, note: j.note, at: Date.now() }); // before waiting: a closed tab must not lose the link
-    if (j.pending) { status(el, 'Stellar is slow right now. Still waiting for confirmation.', 'spin'); await confirmed(j); }
+    remember(account, { id: j.id, threshold: j.threshold, note: j.note, at: Date.now(), pending: j.pending }); // before waiting: a closed tab must not lose the link
+    if (j.pending) {
+      if (current()) { drawHistory(); status(el, 'Stellar is slow right now. Still waiting for confirmation.', 'spin'); }
+      await confirmed(account, j);
+    }
+    if (!current()) return;
     status(el);
     const url = `${location.origin}${j.url}`;
     $('done-title').textContent = `Held at least ${fmt(j.threshold)} XLM`;
@@ -158,34 +168,44 @@ $('make').onsubmit = async (e) => {
     $('make').hidden = true; $('done').hidden = false; $('done').focus();
     drawHistory();
   } catch (err) {
+    if (!current()) return;
+    if (err.code === 'account_changed') { session = await api('/api/session').catch(() => session); if (session.account) await enter(); else return signedOut(err.message); }
     if (err.code === 'sign_in_required') return signedOut(err.message);
     status(el, explain(err), 'err');
   } finally { $('go').disabled = false; }
 };
 // The server ran out of time but the transaction may still land: watch for it instead of sending another.
-async function confirmed(j) {
+async function confirmed(account, j) {
   for (let i = 0; i < 12; i++) {
     await new Promise((r) => setTimeout(r, 5000));
-    if (await fetch(`/api/proof/${j.id}`).then((r) => r.ok, () => false)) return;
+    if (await isOnChain(j.id)) return settle(account, j.id);
   }
-  drawHistory();
-  throw new Friendly('Stellar did not confirm this proof. Check the newest link in the list below in a few minutes. If it does not open, make a new proof.');
+  throw new Friendly('Stellar did not confirm this proof. Reload this page in a few minutes: the list below will show whether it went through.');
 }
 $('again').onclick = () => { $('done').hidden = true; $('make').hidden = false; $('note').value = ''; $('amount').focus(); };
 
 /* ---------- history: this browser only, so our server never links an account to its proofs ---------- */
 
-const historyKey = () => `pm:proofs:${session.account}`;
-const history = () => { try { const h = JSON.parse(localStorage.getItem(historyKey())); return Array.isArray(h) ? h : []; } catch { return []; } };
-const remember = (p) => { try { localStorage.setItem(historyKey(), JSON.stringify([p, ...history()].slice(0, 100))); } catch { /* storage blocked: the link is still on screen */ } };
+const historyKey = (account = session.account) => `pm:proofs:${account}`;
+const history = (account) => { try { const h = JSON.parse(localStorage.getItem(historyKey(account))); return Array.isArray(h) ? h : []; } catch { return []; } };
+const save = (account, items) => { try { localStorage.setItem(historyKey(account), JSON.stringify(items.slice(0, 100))); } catch { /* storage blocked: the link is still on screen */ } };
+const remember = (account, p) => save(account, [p, ...history(account)]);
+const settle = (account, id) => save(account, history(account).map((p) => (p.id === id ? { ...p, pending: undefined } : p)));
+const isOnChain = (id) => fetch(`/api/proof/${id}`).then((r) => r.ok, () => false);
+const GIVE_UP_MS = 5 * 60_000; // a transaction is valid for 30 s, so by then it will never land
+async function recheckPending(account) {
+  for (const p of history(account).filter((x) => x.pending)) if (await isOnChain(p.id)) settle(account, p.id);
+  if (session.account === account) drawHistory();
+}
 function drawHistory() {
   const items = history();
   $('history').hidden = !items.length;
   $('proofs').replaceChildren(...items.map((p) => {
     const li = document.createElement('li'), left = document.createElement('span'), meta = document.createElement('small');
-    left.append(Object.assign(document.createElement('a'), { href: `/v/${p.id}`, textContent: `At least ${fmt(p.threshold)} XLM` }));
+    const text = `At least ${fmt(p.threshold)} XLM`; // no link until it works: a dead link would make the holder look dishonest
+    left.append(p.pending ? text : Object.assign(document.createElement('a'), { href: `/v/${p.id}`, textContent: text }));
     if (p.note) left.append(` for ${p.note}`);
-    meta.textContent = new Date(p.at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+    meta.textContent = p.pending ? (Date.now() - p.at < GIVE_UP_MS ? 'Waiting for Stellar' : 'Not confirmed. Make a new proof.') : new Date(p.at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
     li.append(left, meta);
     return li;
   }));

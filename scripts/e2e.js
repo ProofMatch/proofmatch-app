@@ -66,7 +66,7 @@ try {
   let opened = await viewer.goto(link);
   if (opened.status() === 503) { // the page asks people to try again when Stellar does not answer, so do that once, and say so
     await viewer.getByText('Try again in a minute').waitFor(); await sleep(5000);
-    problems.splice(problems.findIndex((p) => p.includes('503')), 1);
+    const i = problems.findIndex((p) => p.includes('503')); if (i >= 0) problems.splice(i, 1);
     step('NOTE: Stellar did not answer, got the try-again page; reloading once'); opened = await viewer.reload();
   }
   assert.equal(opened.status(), 200);

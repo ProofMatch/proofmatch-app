@@ -38,11 +38,11 @@ npm start        # http://localhost:3000
 ## Check it
 
 ```
-npm run check            # tests, stale-bundle check, dependency audit (in parallel)
+npm run check            # tests, UI in a real browser with Stellar stubbed, stale-bundle check, audit (in parallel)
 npm run check -- live    # also drives a real browser through the whole flow on testnet
 ```
 
-The live run needs the variables above, and a browser: `npx playwright install chromium`, or `CHANNEL=chrome` to use installed Chrome. `BASE_URL=https://...` tests a deployed site.
+Both need a browser: `npx playwright install chromium`, or `CHANNEL=chrome` to use installed Chrome. The live run also needs the variables above. `BASE_URL=https://...` tests a deployed site.
 
 After editing `web/` or `app/amount.js`, run `npm run bundle` and commit `app/public/*.js`.
 
@@ -74,7 +74,7 @@ The Groth16 setup was run by one party, who could forge proofs. That is fine for
 
 - `POST /api/auth/challenge` `{account}` → `{xdr, passphrase}`, then `POST /api/auth/verify` `{xdr}` (signed) → session cookie. `POST /api/auth/logout` `{}`.
 - `POST /api/proofs` `{threshold, note?}` (needs a session) → `{verified, id, url, txHash, …}` or `{verified: false, reason: "below_threshold"}`
-- `GET /api/proof/:id`, `GET /api/session`, `GET /api/health` (503 when the contract is unreachable or pinned to another attester)
+- `GET /api/proof/:id`, `GET /api/session`, `GET /api/health` (503 when the contract is unreachable or pinned to another attester; `fees: "low"` when the attester is running out of XLM)
 
 ## Contributing
 

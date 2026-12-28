@@ -17,6 +17,7 @@ Part of ProofMatch: [proofmatch-circuits](https://github.com/ProofMatch/proofmat
 
 ```
 npm ci
+npx playwright install chromium-headless-shell   # once; or set CHANNEL=chrome to use installed Chrome
 npm run check
 ```
 

@@ -17,7 +17,8 @@ Target: Vercel project behind https://proofmatch-app.vercel.app.
 
 ## Watch
 - `/api/health`: anything but 200 means the contract is unreachable or the attester key is wrong.
-- Attester balance: each proof costs a fee. Refill from friendbot on testnet.
+- `fees` in `/api/health` turns `low` under 50 XLM. Send the attester more XLM; proofs stop when it runs out.
+- `.github/workflows/uptime.yml` checks both every 30 minutes. A failed run emails whoever last edited that file.
 - Logs: `proof unconfirmed` (Stellar slow) and `queue full` (about one proof per 5 s per attester).
 
 ## Known debt
