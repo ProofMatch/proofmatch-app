@@ -18,17 +18,6 @@ export const vkArg = (vk) => ({
   delta: g2(vk.vk_delta_2), ic: vk.IC.map(g1),
 });
 
-const MAX_U64 = (1n << 64n) - 1n;
-
-// Exact decimal -> stroops (7 dp). No floats anywhere near the threshold boundary.
-export function toStroops(s) {
-  const m = /^(\d+)(?:\.(\d{1,7}))?$/.exec(String(s).trim());
-  if (!m) throw new Error('amount must be a non-negative decimal with at most 7 places');
-  const v = BigInt(m[1]) * 10_000_000n + BigInt((m[2] || '').padEnd(7, '0'));
-  if (v > MAX_U64) throw new Error('amount exceeds 64 bits');
-  return v;
-}
-
 // Caller must already know balance >= threshold; a throw here is an infra error, not "insufficient".
 export async function prove(balance, threshold) {
   const { proof, publicSignals } = await snarkjs.groth16.fullProve(

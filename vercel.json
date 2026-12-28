@@ -1,4 +1,15 @@
 {
-  "rewrites": [{ "source": "/(.*)", "destination": "/api/index" }],
-  "functions": { "api/index.js": { "maxDuration": 60, "includeFiles": "{app/public/**,circuits/**}" } }
+  "outputDirectory": "public",
+  "rewrites": [
+    {
+      "source": "/(.*)",
+      "destination": "/api/index"
+    }
+  ],
+  "functions": {
+    "api/index.js": {
+      "maxDuration": 60,
+      "includeFiles": "{app/public/**,circuits/proof_of_funds_final.zkey,circuits/verification_key.json,circuits/proof_of_funds_js/proof_of_funds.wasm}"
+    }
+  }
 }
