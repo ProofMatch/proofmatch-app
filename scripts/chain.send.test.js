@@ -11,11 +11,15 @@ const hang = () => new Promise(() => {});
 const CODES = { txBadSeq: 'fffffffb', txInsufficientBalance: 'fffffff9' };
 const refused = (name) => ({ status: 'ERROR', errorResult: xdr.TransactionResult.fromXDR(Buffer.from(`0000000000000000${CODES[name]}00000000`, 'hex')) });
 
+// The shape testnet returned on 2026-12-29: { latestLedger, entries: [{ val: { type, account: { seqNum } } }] }.
+const entry = (seq, latestLedger) => ({ latestLedger, entries: [{ val: { type: 'account', account: { seqNum: BigInt(seq) } } }] });
+
 function chain(over = {}) {
   const n = { sent: 0, polls: 0 };
   const server = {
     getAccount: async () => new Account(KP.publicKey(), '1'),
     prepareTransaction: async (tx) => tx,
+    getLedgerEntries: async () => entry(1, 100),
     ...over,
     sendTransaction: async (tx) => { n.sent++; return over.send ? over.send(n.sent, tx) : { status: 'PENDING' }; },
     getTransaction: async () => { n.polls++; return over.poll ? over.poll(n.polls) : SUCCESS; },
@@ -113,4 +117,45 @@ test('a dropped call before sending is retried with the same sequence number', a
   await c.write();
   assert.deepEqual(seqs, ['2', '2']);
   assert.equal(c.n.sent, 1);
+});
+
+test('told to try again later (another instance has one waiting): retried', async () => {
+  const c = chain({ send: (i) => ({ status: i < 3 ? 'TRY_AGAIN_LATER' : 'PENDING' }) });
+  assert.equal((await c.write()).value, 'done');
+  assert.equal(c.n.sent, 3);
+});
+
+test('accepted, but another transaction took its sequence number: sent again at once', async () => {
+  const c = chain({ getLedgerEntries: async () => entry(2, 101), poll: (i) => (i < 3 ? { status: 'NOT_FOUND', latestLedger: 99 + i * 2 } : SUCCESS) });
+  assert.equal((await c.write()).value, 'done');
+  assert.equal(c.n.sent, 2);
+});
+
+test('a node that lags behind the ledger we may be in never causes a second send', async () => {
+  const c = chain({ getLedgerEntries: async () => entry(2, 101), poll: (i) => (i < 12 ? { status: 'NOT_FOUND', latestLedger: 101 } : SUCCESS) });
+  assert.equal((await c.write()).value, 'done');
+  assert.equal(c.n.sent, 1);
+});
+
+test('three instances on nodes that disagree: every proof lands, and each is paid for once', async () => {
+  const mempools = [new Map(), new Map(), new Map()], landed = new Map(); // seq -> tx hash
+  let ledger = 100;
+  const close = setInterval(() => { // one transaction per ledger; the first node to hold the next number wins
+    ledger++;
+    const next = 2 + landed.size, winner = mempools.map((m) => m.get(next)).find(Boolean);
+    if (winner) landed.set(next, winner);
+  }, 25);
+  const hash = (tx) => Buffer.from(tx.hash()).toString('hex');
+  const instance = (pool) => makeChain({ contractId: CONTRACT, secret: KP.secret(), pollMs: 5, callMs: 1000, server: {
+    getAccount: async () => new Account(KP.publicKey(), String(1 + landed.size)),
+    prepareTransaction: async (tx) => tx,
+    getLedgerEntries: async () => entry(1 + landed.size, ledger),
+    sendTransaction: async (tx) => { const s = Number(tx.sequence); if (s !== 2 + landed.size) return refused('txBadSeq'); pool.set(s, hash(tx)); return { status: 'PENDING' }; },
+    getTransaction: async (h) => ([...landed.values()].includes(h) ? SUCCESS : { status: 'NOT_FOUND', latestLedger: ledger }),
+  } });
+  try {
+    const done = await Promise.all(mempools.map((pool, i) => instance(pool).write('verify_and_store', [nativeToScVal(i)], Date.now() + 30_000)));
+    assert.equal(new Set(done.map((d) => d.txHash)).size, 3);
+    assert.equal(landed.size, 3);
+  } finally { clearInterval(close); }
 });

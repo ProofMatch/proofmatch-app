@@ -25,6 +25,13 @@ export function makeChain({ contractId, legacyContractId, secret, network = 'tes
     return scValToNative(sim.result.retval);
   }
 
+  // The attester's sequence number, with the ledger it was read at.
+  const accountKey = xdr.LedgerKey.account(new xdr.LedgerKeyAccount({ accountId: kp.xdrAccountId() }));
+  async function sequenceAt(ms) {
+    const { entries, latestLedger } = await within(server.getLedgerEntries(accountKey), ms);
+    return { sequence: BigInt(entries[0].val.account.seqNum), latestLedger };
+  }
+
   const busy = (method) => Object.assign(new Error(`${method}: queue full`), { code: 'BUSY' }); // nothing sent, nothing paid
   // Sends once and follows the transaction to a definite answer where possible:
   //   returns           it is on-chain
@@ -43,14 +50,22 @@ export function makeChain({ contractId, legacyContractId, secret, network = 'tes
       const code = sent.errorResult?.result?.type || sent.status;
       throw Object.assign(new Error(`send ${method}: ${code}`), { code });
     }
+    let usedAt = Infinity; // a ledger by which our sequence number was spent, by this transaction or by another instance's
     for (;;) {
       const res = await within(server.getTransaction(txHash), cap()).catch(() => null); // one dropped poll means nothing
       if (res?.status === 'SUCCESS') return { txHash, value: scValToNative(res.returnValue) };
       if (res?.status === 'FAILED') throw new Error(`tx ${txHash}: FAILED`);
       // The ledger's clock decides, not ours: only a ledger closed after the last valid second rules the transaction out.
       if (res?.status === 'NOT_FOUND' && Number(res.latestLedgerCloseTime) > Number(tx.timeBounds.maxTime)) throw new Error(`tx ${txHash}: expired`);
+      // Spent, and a later ledger still does not know us: another transaction took the number, so ours can never land.
+      // The ledger comparison matters: a node that lags behind would otherwise make us pay twice.
+      if (res?.status === 'NOT_FOUND' && res.latestLedger > usedAt) throw Object.assign(new Error(`tx ${txHash}: outrun`), { code: 'txBadSeq' });
       if (Date.now() + pollMs > deadline) throw Object.assign(new Error(`tx ${txHash}: unconfirmed`), { code: 'UNCONFIRMED', txHash });
-      await sleep(pollMs);
+      const [seen] = await Promise.all([
+        res?.status === 'NOT_FOUND' && usedAt === Infinity ? sequenceAt(Math.min(cap(), 3 * pollMs)).catch(() => null) : null,
+        sleep(pollMs),
+      ]);
+      if (seen && seen.sequence >= BigInt(tx.sequence)) usedAt = seen.latestLedger;
     }
   }
 
