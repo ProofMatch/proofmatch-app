@@ -11,11 +11,11 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="ProofMatch">
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
-<title>ProofMatch: prove you have enough, without showing how much</title>
-<meta name="description" content="Get a link that proves your Stellar wallet holds at least a chosen amount. Your balance and account stay private.">
-<meta property="og:title" content="ProofMatch: prove you have enough, without showing how much">
+<title>ProofMatch: get your pay locked before you start work</title>
+<meta name="description" content="Send your client a link. When it turns green, the money is locked for you and they can’t take it back.">
+<meta property="og:title" content="ProofMatch: get your pay locked before you start work">
 <meta property="og:image" content="https://proofmatch-app.vercel.app/og.png"><meta name="twitter:card" content="summary_large_image">
-<meta property="og:description" content="Zero-knowledge proof of funds, verified on Stellar.">
+<meta property="og:description" content="Send your client a link. When it turns green, the money is locked for you and they can’t take it back.">
 <link rel="stylesheet" href="/site.css">
 </head>
 <body>
@@ -34,93 +34,38 @@
 </header>
 
 <main>
-<!-- Hero: the one primary action -->
-<section id="prove" class="wrap center" style="background:radial-gradient(ellipse 80% 60% at 50% 40%,#1a1a2e 0%,#111113 70%);padding-top:56px;padding-bottom:56px">
+<section class="wrap center" style="background:radial-gradient(ellipse 80% 60% at 50% 40%,#12291c 0%,#111113 70%);padding-top:56px;padding-bottom:64px">
   <div class="in">
-    <div class="eyebrow" style="margin-bottom:1.25em">Zero-knowledge proof of funds · Stellar testnet</div>
-    <h1 class="h" style="max-width:14em;margin:0 auto 20px">Prove you have enough. Never show how much.</h1>
-    <p class="lead" style="max-width:30em;margin:0 auto 2em;font-size:1.05em">Pick an amount and get a link that proves your Stellar wallet holds at least that much XLM. Your balance and your account stay private.</p>
-    <a href="/app" class="btn"><span class="btn-label"><span>Make a proof</span><span aria-hidden="true">Make a proof</span></span><span class="btn-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M13 6l6 6-6 6"/></svg><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span></a>
-    <p class="muted" style="margin-top:1em;font-size:.9em">Free on testnet. No wallet? Use a test one.</p>
-    <figure class="card" style="max-width:26em;margin:3em auto 0;text-align:left">
-      <figcaption class="muted" style="font-size:.85em;margin-bottom:1em">Example of what the other person sees</figcaption>
-      <p class="ok-tag" style="margin-bottom:.6em">✓ Verified on-chain</p>
-      <p style="font-size:1.6em;font-weight:500;line-height:1.15;letter-spacing:-.5px">Held at least 1,000 XLM</p>
-      <p class="p" style="margin-top:.8em">Made for “Dana, deal 42”</p>
+    <h1 class="h" style="max-width:12em;margin:0 auto 20px">Start work when the money can’t leave.</h1>
+    <p class="lead" style="max-width:29em;margin:0 auto 2em;font-size:1.05em">Send your client a link. They lock your pay in it. When it turns green, they can’t take it back, and neither can we.</p>
+    <a href="/app" class="btn"><span class="btn-label"><span>Get my pay locked</span><span aria-hidden="true">Get my pay locked</span></span><span class="btn-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M13 6l6 6-6 6"/></svg><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span></a>
+    <p class="muted" style="margin-top:1em;font-size:.9em">Free, with test money. No wallet? Use a test one.</p>
+    <figure class="card example" style="max-width:28em;margin:3em auto 0;text-align:left">
+      <figcaption class="muted" style="font-size:.85em;margin-bottom:1em">Example of what you see</figcaption>
+      <p class="ok-tag" style="margin-bottom:.6em">✓ Locked</p>
+      <p style="font-size:1.6em;font-weight:500;line-height:1.15;letter-spacing:-.5px">500 XLM is locked for you</p>
+      <p class="p" style="margin-top:.8em">The client can’t take it back. From Friday you can collect it, unless the client objects before then.</p>
     </figure>
   </div>
 </section>
-
-<!-- Built on -->
-<section class="wrap" style="display:flex;align-items:center;background:var(--bg2);border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding-top:1.5em;padding-bottom:1.5em;padding-right:0">
-  <div class="eyebrow" style="padding-right:2em;white-space:nowrap">Built on</div>
-  <div class="marquee-wrap" style="flex:1">
-    <div class="marquee-track" style="font-size:.9em;color:var(--dim)" aria-label="Stellar, Soroban, BLS12-381 host functions, Groth16, Circom, snarkjs, Horizon, Stellar RPC">
-      <span>Stellar</span><span>Soroban</span><span>CAP-0059 BLS12-381</span><span>Groth16</span><span>Circom</span><span>snarkjs</span><span>Horizon</span><span>Stellar RPC</span>
-      <span aria-hidden="true">Stellar</span><span aria-hidden="true">Soroban</span><span aria-hidden="true">CAP-0059 BLS12-381</span><span aria-hidden="true">Groth16</span><span aria-hidden="true">Circom</span><span aria-hidden="true">snarkjs</span><span aria-hidden="true">Horizon</span><span aria-hidden="true">Stellar RPC</span>
-    </div>
-  </div>
-</section>
-
-<!-- How it works -->
-<section id="how" class="wrap" style="background:radial-gradient(ellipse 70% 50% at 50% 50%,#10101a 0%,#0a0a0c 70%);padding-top:80px;padding-bottom:80px">
-  <div class="in">
-    <h2 class="h center" style="max-width:12em;margin:0 auto">From balance to share link.</h2>
-    <div class="grid g4" style="margin-top:3em">
-      <div class="card"><div class="eyebrow" style="margin-bottom:.8em">Step 01</div><div class="card-t">Sign in</div><p class="p">Sign a message with your wallet to show it is yours. Signing is free and cannot move funds.</p></div>
-      <div class="card"><div class="eyebrow" style="margin-bottom:.8em">Step 02</div><div class="card-t">Prove</div><p class="p">We read your live balance and make a zero-knowledge proof that it is at or above your amount. The balance is never logged or stored.</p></div>
-      <div class="card"><div class="eyebrow" style="margin-bottom:.8em">Step 03</div><div class="card-t">Verify on-chain</div><p class="p">A smart contract on Stellar checks the proof and stores the amount, the time and your “Made for” note.</p></div>
-      <div class="card"><div class="eyebrow" style="margin-bottom:.8em">Step 04</div><div class="card-t">Share</div><p class="p">Anyone with the link sees the result, read straight from the chain. Nobody can edit it later, including us.</p></div>
-    </div>
-  </div>
-</section>
-
-<!-- Trust model -->
-<section class="wrap" style="background:radial-gradient(ellipse 70% 60% at 50% 50%,#141420 0%,#111113 70%);padding-top:80px;padding-bottom:80px">
-  <div class="in">
-    <h2 class="h center" style="max-width:13em;margin:0 auto">What a link proves, and what it doesn't.</h2>
-    <div class="grid g2" style="margin-top:3em">
-      <div class="card"><div class="card-t" style="color:var(--ok)">Proved by cryptography</div><p class="p">The balance we read is at or above the amount shown, and the contract checked the proof for exactly that amount. A proof for ≥ 1,000 can't be relabelled ≥ 100,000.</p></div>
-      <div class="card"><div class="card-t" style="color:var(--ok)">Never revealed</div><p class="p">Your balance and your account. The link and the contract hold only the amount you chose, the time, your note and our server's address.</p></div>
-      <div class="card"><div class="card-t">Trusted, not proved</div><p class="p">The proof can't show where the balance came from. You trust our server to read it from Stellar and to check the wallet signature.</p></div>
-      <div class="card"><div class="card-t">Know the limits</div><p class="p">A proof covers one moment and does not lock funds. The cryptographic setup was run by one party and nothing has been audited, so this stays on testnet.</p></div>
-    </div>
-  </div>
-</section>
-
-<!-- Who it's for -->
-<section class="wrap" style="background:var(--bg);padding-top:80px;padding-bottom:80px">
-  <div class="in">
-    <div class="center"><h2 class="h" style="max-width:12em;margin:0 auto">When "trust me" isn't enough.</h2>
-      <p class="lead" style="max-width:30em;margin:1em auto 0">Anywhere someone needs to know you can cover an amount, but has no business knowing your net worth.</p></div>
-    <div class="grid g3" style="margin-top:3em">
-      <div class="card"><div class="card-t">OTC and P2P deals</div><p class="p">Show a counterparty you can settle before they commit, without exposing your treasury.</p></div>
-      <div class="card"><div class="card-t">Deposits and access</div><p class="p">Meet a minimum-holding requirement for a rental, a pool or a gated community with one link.</p></div>
-      <div class="card"><div class="card-t">Grants and bounties</div><p class="p">Show a program you meet its minimum without handing over your wallet history.</p></div>
-    </div>
-  </div>
-</section>
-
-<!-- Open source -->
-<section class="wrap" style="background:radial-gradient(ellipse 70% 50% at 50% 50%,#10101a 0%,#0a0a0c 70%);padding-top:80px;padding-bottom:80px">
-  <div class="in grid g2" style="gap:2.5em;align-items:start">
-    <div>
-      <h2 class="h">Open source, end to end.</h2>
-      <p class="lead" style="margin-top:.75em">Circuit, contract and app are MIT-licensed, tested in CI on every pull request, and have scoped issues open for contributors.</p>
-    </div>
-    <div class="grid">
-      <a class="card" href="https://github.com/ProofMatch/proofmatch-circuits" style="text-decoration:none"><div class="card-t">proofmatch-circuits ↗</div><p class="p">The zero-knowledge circuit and its proving keys.</p></a>
-      <a class="card" href="https://github.com/ProofMatch/proofmatch-contracts" style="text-decoration:none"><div class="card-t">proofmatch-contracts ↗</div><p class="p">The Stellar smart contract that checks and stores proofs.</p></a>
-      <a class="card" href="https://github.com/ProofMatch/proofmatch-app" style="text-decoration:none"><div class="card-t">proofmatch-app ↗</div><p class="p">This site: wallet sign-in, proving and share pages.</p></a>
-    </div>
-  </div>
-</section>
-
-<!-- CTA -->
-<section class="wrap center" style="background:radial-gradient(ellipse 70% 55% at 50% 40%,#1a1a2e 0%,transparent 70%),#111113;padding-top:80px;padding-bottom:80px">
-  <h2 class="h">Try it on testnet.</h2>
-  <p class="lead" style="max-width:28em;margin:1em auto 1.75em;font-size:1.05em">It takes about a minute. No email, no password.</p>
-  <a href="/app" class="btn"><span class="btn-label"><span>Make a proof</span><span aria-hidden="true">Make a proof</span></span><span class="btn-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M13 6l6 6-6 6"/></svg><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span></a>
+<section id="how" class="wrap" style="background:var(--bg2);padding-top:80px;padding-bottom:80px"><div class="in">
+  <h2 class="h center" style="max-width:12em;margin:0 auto">One link. Three moments.</h2>
+  <div class="grid g3" style="margin-top:3em">
+    <div class="card"><div class="card-t">You ask</div><p class="p">Name the job and the price. You get a link to send.</p></div>
+    <div class="card"><div class="card-t">They lock</div><p class="p">Your client locks the money. The same link turns green while you watch.</p></div>
+    <div class="card"><div class="card-t">You’re paid</div><p class="p">They pay when they’re happy. If they go quiet, the payment opens at the deadline and anyone can send it to you.</p></div>
+  </div></div></section>
+<section class="wrap" style="background:var(--bg);padding-top:80px;padding-bottom:80px"><div class="in">
+  <h2 class="h center" style="max-width:13em;margin:0 auto">Don’t trust us. Try to cheat.</h2>
+  <p class="lead center" style="max-width:30em;margin:1em auto 0;font-size:1.05em">Every locked payment has a button that tries to pull the money back out. It sends a real attempt to Stellar, and you watch it get refused.</p>
+  <div class="grid g2" style="margin-top:3em">
+    <div class="card"><div class="card-t" style="color:var(--ok)">What’s guaranteed</div><p class="p">The money can only go to you, or back to the client if you choose to return it. The contract has no owner, no fee and can’t be changed.</p></div>
+    <div class="card"><div class="card-t">What isn’t</div><p class="p">There’s no judge. If your client objects before the deadline, the money is frozen until they pay or you give it back. It hasn’t been audited, so it runs on test money only.</p></div>
+  </div></div></section>
+<section class="wrap center" style="background:radial-gradient(ellipse 70% 55% at 50% 40%,#12291c 0%,transparent 70%),#111113;padding-top:80px;padding-bottom:80px">
+  <h2 class="h">See it turn green.</h2>
+  <p class="lead" style="max-width:28em;margin:1em auto 1.75em;font-size:1.05em">Play both sides yourself in about two minutes. No email, no password.</p>
+  <a href="/app" class="btn"><span class="btn-label"><span>Get my pay locked</span><span aria-hidden="true">Get my pay locked</span></span><span class="btn-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M13 6l6 6-6 6"/></svg><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span></a>
 </section>
 </main>
 

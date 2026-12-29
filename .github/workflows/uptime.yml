@@ -8,12 +8,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Site is up and can pay its fees
+      - name: Site is up and can read the contract
         run: |
           for try in 1 2 3; do
             body=$(curl -sS -m 45 https://proofmatch-app.vercel.app/api/health) || body="no answer"
             echo "$body"
-            if jq -e '.ok == true and .fees == "ok"' <<<"$body" >/dev/null 2>&1; then exit 0; fi
+            if jq -e '.ok == true' <<<"$body" >/dev/null 2>&1; then exit 0; fi
             sleep 40
           done
           echo "::error::ProofMatch health check failed: $body"; exit 1

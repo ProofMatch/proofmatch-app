@@ -8,7 +8,7 @@
 <link rel="icon" href="/icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <meta name="robots" content="noindex">
-<title>Make a proof · ProofMatch</title>
+<title>Get a payment locked · ProofMatch</title>
 <link rel="stylesheet" href="/site.css">
 </head>
 <body class="glow">
@@ -19,64 +19,43 @@
 
 <main class="wrap narrow">
 <noscript><p class="lead">ProofMatch needs JavaScript to talk to your wallet.</p></noscript>
-<p id="loading" class="spin">Loading…</p>
-
-<section id="signin" hidden>
-  <h1 class="h">Sign in with your wallet</h1>
-  <p class="lead" style="margin-bottom:1.5em">Signing shows the wallet is yours. It is free and cannot move your funds.</p>
-  <div class="stack">
-    <button class="wallet" type="button" data-wallet="freighter"><span>Varial<small>Browser extension, formerly Freighter</small></span></button>
-    <button class="wallet" type="button" data-wallet="albedo"><span>Albedo<small>Works on phones, nothing to install</small></span></button>
-    <button class="wallet" type="button" data-wallet="test"><span>Try a test wallet<small>We make one in this browser and fill it with test XLM</small></span></button>
+<form id="ask" class="card" novalidate hidden>
+  <h1 class="h">Get your pay locked before you start</h1>
+  <p class="p" style="margin-bottom:1.6em">You get a link. Your client locks the money in it. When it turns green, start work.</p>
+  <div class="field">
+    <label for="note">What’s the job?</label>
+    <input id="note" maxlength="60" autocomplete="off" placeholder="Logo design for Dana" aria-describedby="note-hint status">
+    <p class="hint" id="note-hint">Public, and it can’t be deleted. Leave out anything private.</p>
   </div>
-  <button class="share" id="albedo-sign" type="button" hidden>Continue to sign</button>
-  <p id="signin-status" class="status" role="status"></p>
+  <div class="field">
+    <label for="amount">How much? (test XLM)</label>
+    <input id="amount" inputmode="decimal" autocomplete="off" value="500" aria-describedby="status">
+  </div>
+  <fieldset class="field chips-set">
+    <legend>If your client goes quiet, I can collect after</legend>
+    <div class="chips">
+      <label><input type="radio" name="period" value="120"><span>2 minutes, to try it</span></label>
+      <label><input type="radio" name="period" value="259200"><span>3 days</span></label>
+      <label><input type="radio" name="period" value="604800" checked><span>7 days</span></label>
+      <label><input type="radio" name="period" value="1209600"><span>14 days</span></label>
+      <label><input type="radio" name="period" value="2592000"><span>30 days</span></label>
+    </div>
+    <p class="hint">Counted from when they lock it. They can pay sooner, or object before then.</p>
+  </fieldset>
+  <button class="share" id="go">Get my link</button>
+</form>
+<!--wallets-->
+<section id="done" class="card" tabindex="-1" hidden>
+  <p class="ok-tag">Your link is ready</p>
+  <h1 class="card-t" id="done-title" style="font-size:1.6em"></h1>
+  <p class="p">Send it to your client. Don’t start work until it turns green.</p>
+  <p class="linkbox"><a id="done-link"></a></p>
+  <p class="actions"><button class="share" id="share" type="button"></button><a class="quiet" id="open">Open it and watch</a><button class="quiet" id="again" type="button">Make another</button></p>
 </section>
-
-<section id="signedin" hidden>
-  <div class="card who">
-    <div><span class="muted" style="font-size:.85em">Signed in as</span><br><code id="account"></code><div class="hint" id="balance"></div></div>
-    <button class="quiet" id="signout" type="button">Sign out</button>
-  </div>
-
-  <section id="fund" class="card" hidden>
-    <h1 class="card-t">This wallet is empty</h1>
-    <p class="p" style="margin-bottom:1em">It does not exist on Stellar testnet yet. Get free test XLM to continue.</p>
-    <button class="share" id="fund-go" type="button">Get test XLM</button>
-    <p id="fund-status" class="status" role="status"></p>
-  </section>
-
-  <form id="make" class="card" novalidate hidden>
-    <h1 class="card-t" style="font-size:1.6em">Make a proof</h1>
-    <div class="field">
-      <label for="amount">Prove I hold at least (XLM)</label>
-      <input id="amount" inputmode="decimal" autocomplete="off" value="1000" aria-describedby="make-status">
-      <div class="chips" id="chips"></div>
-    </div>
-    <div class="field">
-      <label for="note">Made for (optional)</label>
-      <input id="note" maxlength="60" autocomplete="off" placeholder="Dana, deal 42" aria-describedby="note-hint make-status">
-      <p class="hint" id="note-hint">Name the person or deal so nobody else can reuse your link. This is public and cannot be deleted, so leave out anything private.</p>
-    </div>
-    <button class="share" id="go">Make proof</button>
-    <p class="hint">Links work for about six months. Testnet resets can end them sooner.</p>
-    <p id="make-status" class="status" role="status"></p>
-  </form>
-
-  <section id="done" class="card" tabindex="-1" hidden>
-    <p class="ok-tag">✓ Verified on-chain</p>
-    <h1 class="card-t" id="done-title" style="font-size:1.6em"></h1>
-    <p class="p">Send this link. It shows the amount, the date and your note.</p>
-    <p class="linkbox"><a id="done-link"></a></p>
-    <p style="display:flex;flex-wrap:wrap;gap:12px"><button class="share" id="done-share" type="button" style="margin:0"></button><button class="quiet" id="again" type="button">Make another</button></p>
-    <p class="hint"><a id="done-tx" rel="noopener" target="_blank">View the transaction</a></p>
-  </section>
-
-  <section id="history" style="margin-top:2.5em" hidden>
-    <h2 class="card-t">Your proofs</h2>
-    <ul class="list" id="proofs"></ul>
-    <p class="hint">This list is saved only in this browser. <button class="quiet" id="forget" type="button" style="margin-left:.5em">Clear list</button></p>
-  </section>
+<section id="history" style="margin-top:2.5em" hidden>
+  <h2 class="card-t">Your links</h2>
+  <ul class="list" id="links"></ul>
+  <p class="hint">This list is saved only in this browser. <button class="quiet" id="forget" type="button" style="margin-left:.5em">Clear list</button></p>
 </section>
 </main>
 <script type="module" src="/app.js"></script>

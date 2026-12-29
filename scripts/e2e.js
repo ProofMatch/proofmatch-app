@@ -1,5 +1,5 @@
-// Live end-to-end run: real browser, real Stellar testnet, no stubs.
-// Needs PROOFMATCH_SECRET and PROOFMATCH_CONTRACT (see README). BASE_URL=https://... tests a deployment instead.
+// Live run: real browser, real Stellar testnet, no stubs. Two people: a worker on a phone, a client on a laptop.
+// Needs PROOFMATCH_CONTRACT. BASE_URL=https://... tests a deployment instead.
 import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
@@ -8,89 +8,59 @@ import { mkdirSync } from 'node:fs';
 const SHOTS = process.env.SHOTS; if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 let base = process.env.BASE_URL, server;
 if (!base) {
-  process.env.PORT ||= '3210';
+  process.env.PORT ||= '3210'; base = process.env.PUBLIC_ORIGIN = `http://localhost:${process.env.PORT}`;
   const { handlerFromEnv } = await import('../app/handler.js');
-  server = createServer(handlerFromEnv()).listen(process.env.PORT);
-  base = `http://localhost:${process.env.PORT}`;
+  server = createServer(handlerFromEnv()).listen(process.env.PORT, '127.0.0.1');
 }
 const browser = await chromium.launch(process.env.CHANNEL ? { channel: process.env.CHANNEL } : {});
-const problems = [], sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const t0 = Date.now(), step = (s) => console.log(`${((Date.now() - t0) / 1000).toFixed(1).padStart(5)}s  ${s}`);
-const watch = (page) => {
-  page.on('pageerror', (e) => problems.push(`page error: ${e.message}`));
-  page.on('console', (m) => { if (m.type() === 'error' && !/status of 40[14]/.test(m.text())) problems.push(`console: ${m.text()}`); });
+const problems = [], t0 = Date.now(), step = (s) => console.log(`${((Date.now() - t0) / 1000).toFixed(1).padStart(5)}s  ${s}`);
+const person = async (name, opts) => {
+  const c = await browser.newContext(opts); c.setDefaultTimeout(60_000); const p = await c.newPage();
+  p.on('dialog', (d) => d.accept()); p.on('pageerror', (e) => problems.push(`${name}: ${e.message}`));
+  p.on('console', (m) => { if (m.type() === 'error' && !/status of 40[49]/.test(m.text())) problems.push(`${name}: ${m.text()}`); });
+  return p;
 };
-async function check(page, name) {
-  const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
-  if (wide > 0) problems.push(`${name}: scrolls sideways by ${wide}px`);
-  if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: true });
+const shot = async (p, name) => { if (SHOTS) await p.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: true }); };
+const testWallet = (p) => p.locator('[data-wallet=test]').click();
+const balance = async (a) => Number((await (await fetch(`https://horizon-testnet.stellar.org/accounts/${a}`)).json()).balances.find((b) => b.asset_type === 'native').balance);
+const phone = { viewport: { width: 375, height: 812 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, laptop = { viewport: { width: 1280, height: 800 } };
+async function ask(p, job, period) {
+  await p.goto(`${base}/app`); await p.fill('#note', job); await p.fill('#amount', '500'); if (period) await p.check(`[name=period][value="${period}"]`, { force: true });
+  await p.click('#go'); await testWallet(p); await p.locator('#done').waitFor(); return p.locator('#done-link').getAttribute('href');
 }
-try {
-  const phone = await browser.newContext({ viewport: { width: 375, height: 812 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
-  const page = await phone.newPage(); watch(page);
-  const sent = []; page.on('request', (r) => { if (r.url().startsWith(base)) sent.push(r.url() + (r.postData() || '')); });
+async function lock(p, url) { await p.goto(base + url); await p.click('[data-act=lock]'); await testWallet(p); await p.locator('body.locked').waitFor(); }
 
-  await page.goto(base); await check(page, 'landing-phone');
-  await page.getByRole('link', { name: 'Make a proof' }).first().click();
-  await page.getByRole('heading', { name: 'Sign in with your wallet' }).waitFor(); await check(page, 'signin-phone');
-  step('landing -> sign-in');
-
-  await page.getByRole('button', { name: /test wallet/ }).click();
-  await page.locator('#make').waitFor({ timeout: 60_000 });
-  const balance = (await page.locator('#balance').textContent()).split(' ')[0];
-  assert.equal(balance, '10,000'); await check(page, 'make-phone');
-  step(`signed in with a funded test wallet (${balance} XLM)`);
-
-  await page.fill('#amount', 'abc'); await page.click('#go');
-  await page.getByText('Enter an amount above 0').waitFor();
-  await page.fill('#amount', '1,5'); await page.click('#go'); await page.getByText('Use a dot for decimals').waitFor();
-  await page.fill('#amount', '10,001'); await page.getByRole('button', { name: 'Prove at least 10,001 XLM' }).waitFor(); await page.click('#go');
-  await page.getByText('holds less than 10,001 XLM').waitFor({ timeout: 40_000 });
-  step('bad and too-large amounts are explained');
-
-  const note = 'José, deal 42';
-  await page.fill('#amount', '5000'); await page.fill('#note', note); await page.click('#go');
-  await page.locator('#done').waitFor({ timeout: 90_000 }); await check(page, 'done-phone');
-  const link = await page.locator('#done-link').getAttribute('href');
-  step(`proof verified on-chain: ${link}`);
-
-  await page.reload(); await page.locator('#proofs a').waitFor();
-  assert.equal(await page.locator('#proofs a').getAttribute('href'), new URL(link).pathname); await check(page, 'history-phone');
-  step('still signed in after reload, proof is in the list');
-
-  const account = await page.locator('#account').getAttribute('title');
-  assert.ok(!sent.some((x) => x.includes('10000') || x.includes('10,000')), 'browser sent the balance to our server');
-
-  const other = await browser.newContext({ viewport: { width: 1280, height: 800 } });
-  const viewer = await other.newPage(); watch(viewer);
-  let opened = await viewer.goto(link);
-  if (opened.status() === 503) { // the page asks people to try again when Stellar does not answer, so do that once, and say so
-    await viewer.getByText('Try again in a minute').waitFor(); await sleep(5000);
-    const i = problems.findIndex((p) => p.includes('503')); if (i >= 0) problems.splice(i, 1);
-    step('NOTE: Stellar did not answer, got the try-again page; reloading once'); opened = await viewer.reload();
-  }
-  assert.equal(opened.status(), 200);
-  await viewer.getByRole('heading', { name: 'Held at least 5,000 XLM' }).waitFor();
-  const html = await viewer.content();
-  assert.ok(html.includes(note), 'note survives the chain');
-  assert.ok(!html.includes(account) && !html.includes('10,000'), 'share page leaks the account or balance');
-  await check(viewer, 'share-desktop');
-  await viewer.setViewportSize({ width: 375, height: 812 }); await check(viewer, 'share-phone');
-  step('a stranger opens the link: amount and note shown, no balance, no account');
-
-  assert.equal((await viewer.goto(`${base}/v/${'0'.repeat(64)}`)).status(), 404); await check(viewer, 'missing-phone');
-  await viewer.setViewportSize({ width: 1280, height: 800 });
-  await viewer.goto(base); await check(viewer, 'landing-desktop'); await viewer.goto(`${base}/app`); await viewer.locator('#signin').waitFor(); await check(viewer, 'signin-desktop');
-
-  await page.fill('#amount', '10,001'); // leftover text must not break the next sign-in
-  await page.click('#signout'); await page.locator('#signin').waitFor();
-  assert.equal((await phone.request.post(`${base}/api/proofs`, { data: { threshold: '1' } })).status(), 401);
-  step('signed out: proving is refused');
-  await page.getByRole('button', { name: /test wallet/ }).click(); await page.locator('#make').waitFor({ timeout: 60_000 });
-  assert.equal(await page.inputValue('#amount'), '10000');
-  step('signed back in with the same wallet');
-  const health = await phone.request.get(`${base}/api/health`); assert.equal(health.status(), 200);
-  assert.deepEqual(problems, []);
-  step('PASS');
-} catch (e) { console.error('FAIL', e.message, problems); process.exitCode = 1; }
+async function story() {
+  const worker = await person('worker', phone), client = await person('client', laptop);
+  await worker.goto(base); await shot(worker, 'landing-phone'); await client.goto(base); await shot(client, 'landing-laptop');
+  await worker.goto(`${base}/app`); await worker.locator('#ask').waitFor(); await shot(worker, 'ask-phone');
+  const url = await ask(worker, 'Logo for José, deal 42'); await shot(worker, 'link-phone'); step('worker has a link');
+  await worker.click('#open'); await worker.getByText('Not locked yet').waitFor(); await shot(worker, 'waiting-phone');
+  await client.goto(base + url); await shot(client, 'waiting-laptop');
+  await lock(client, url); step('client locked 500 XLM');
+  await worker.getByRole('heading', { name: '500 XLM is locked for you' }).waitFor(); await shot(worker, 'locked-phone'); await shot(client, 'locked-laptop'); step('the worker’s page turned green by itself');
+  await client.click('[data-act=cheat]'); await client.locator('#refused').waitFor(); await shot(client, 'refused-laptop');
+  const hash = (await client.locator('#refused-tx').getAttribute('href')).split('/').at(-1);
+  const tx = await (await fetch(`https://horizon-testnet.stellar.org/transactions/${hash}`)).json();
+  assert.equal(tx.successful, false); assert.ok(await client.locator('body.locked').count()); step(`cheating: refused on-chain, tx ${hash}`);
+  const who = await client.locator('#deal').getAttribute('data-worker'), before = await balance(who);
+  await client.click('[data-act=release]'); await client.locator('body.paid').waitFor(); await shot(client, 'paid-laptop');
+  assert.equal(await balance(who) - before, 500); step('client paid: the worker has exactly 500 XLM more');
+}
+async function silence() {
+  const worker = await person('worker2', phone), client = await person('client2', laptop), stranger = await person('stranger', laptop);
+  const url = await ask(worker, 'Client goes quiet', 120); await lock(client, url); const locked = Date.now();
+  await stranger.goto(base + url); await stranger.locator('[data-act=collect]').waitFor({ timeout: 170_000 }); await shot(stranger, 'ready-laptop');
+  assert.ok(Date.now() - locked > 100_000); step('deadline passed with no objection');
+  await stranger.click('[data-act=collect]'); await testWallet(stranger); await stranger.locator('body.paid').waitFor(); step('a stranger triggered the payment to the worker');
+}
+async function dispute() {
+  const worker = await person('worker3', phone), client = await person('client3', laptop);
+  const url = await ask(worker, 'Client objects'); await lock(client, url);
+  await client.click('[data-act=object]'); await client.locator('body.objected').waitFor(); await shot(client, 'objected-laptop'); step('client objected: frozen');
+  await worker.goto(base + url); await worker.click('[data-act=give_back]'); await testWallet(worker); await worker.locator('body.returned').waitFor(); step('worker gave it back');
+}
+const out = await Promise.allSettled([story(), silence(), dispute()]);
+for (const o of out) if (o.reason) problems.push(o.reason.message.split('\n').slice(0, 4).join(' '));
+if (problems.length) { console.error('FAIL', problems); process.exitCode = 1; } else step('PASS');
 await browser.close(); server?.close(); setTimeout(() => process.exit(), 100);

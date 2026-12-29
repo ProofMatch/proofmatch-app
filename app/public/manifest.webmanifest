@@ -1,7 +1,7 @@
 {
   "name": "ProofMatch",
   "short_name": "ProofMatch",
-  "description": "Prove a Stellar account holds at least X XLM without showing the balance.",
+  "description": "Get your pay locked before you start work.",
   "id": "/",
   "start_url": "/",
   "scope": "/",
