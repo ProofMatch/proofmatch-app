@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#111113">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta name="robots" content="noindex">
+<title>Make a proof · ProofMatch</title>
+<link rel="stylesheet" href="/site.css">
+</head>
+<body class="glow">
+<header class="wrap bar"><div class="in">
+  <a href="/" class="logo" aria-label="ProofMatch home"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><rect x="2" y="2" width="20" height="20" rx="5" fill="#f0f0f2"/><path d="M7 12.5l3.2 3.2L17 9" fill="none" stroke="#111113" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg><span><b>PROOF</b>MATCH</span></a>
+  <nav><a href="/#how">How it works</a></nav>
+</div></header>
+
+<main class="wrap narrow">
+<noscript><p class="lead">ProofMatch needs JavaScript to talk to your wallet.</p></noscript>
+<p id="loading" class="spin">Loading…</p>
+
+<section id="signin" hidden>
+  <h1 class="h">Sign in with your wallet</h1>
+  <p class="lead" style="margin-bottom:1.5em">Signing shows the wallet is yours. It is free and cannot move your funds.</p>
+  <div class="stack">
+    <button class="wallet" type="button" data-wallet="freighter"><span>Varial<small>Browser extension, formerly Freighter</small></span></button>
+    <button class="wallet" type="button" data-wallet="albedo"><span>Albedo<small>Works on phones, nothing to install</small></span></button>
+    <button class="wallet" type="button" data-wallet="test"><span>Try a test wallet<small>We make one in this browser and fill it with test XLM</small></span></button>
+  </div>
+  <button class="share" id="albedo-sign" type="button" hidden>Continue to sign</button>
+  <p id="signin-status" class="status" role="status"></p>
+</section>
+
+<section id="signedin" hidden>
+  <div class="card who">
+    <div><span class="muted" style="font-size:.85em">Signed in as</span><br><code id="account"></code><div class="hint" id="balance"></div></div>
+    <button class="quiet" id="signout" type="button">Sign out</button>
+  </div>
+
+  <section id="fund" class="card" hidden>
+    <h1 class="card-t">This wallet is empty</h1>
+    <p class="p" style="margin-bottom:1em">It does not exist on Stellar testnet yet. Get free test XLM to continue.</p>
+    <button class="share" id="fund-go" type="button">Get test XLM</button>
+    <p id="fund-status" class="status" role="status"></p>
+  </section>
+
+  <form id="make" class="card" novalidate hidden>
+    <h1 class="card-t" style="font-size:1.6em">Make a proof</h1>
+    <div class="field">
+      <label for="amount">Prove I hold at least (XLM)</label>
+      <input id="amount" inputmode="decimal" autocomplete="off" value="1000" aria-describedby="make-status">
+      <div class="chips" id="chips"></div>
+    </div>
+    <div class="field">
+      <label for="note">Made for (optional)</label>
+      <input id="note" maxlength="60" autocomplete="off" placeholder="Dana, deal 42" aria-describedby="note-hint make-status">
+      <p class="hint" id="note-hint">Name the person or deal so nobody else can reuse your link. This is public and cannot be deleted, so leave out anything private.</p>
+    </div>
+    <button class="share" id="go">Make proof</button>
+    <p class="hint">Links work for about six months. Testnet resets can end them sooner.</p>
+    <p id="make-status" class="status" role="status"></p>
+  </form>
+
+  <section id="done" class="card" tabindex="-1" hidden>
+    <p class="ok-tag">✓ Verified on-chain</p>
+    <h1 class="card-t" id="done-title" style="font-size:1.6em"></h1>
+    <p class="p">Send this link. It shows the amount, the date and your note.</p>
+    <p class="linkbox"><a id="done-link"></a></p>
+    <p style="display:flex;flex-wrap:wrap;gap:12px"><button class="share" id="done-share" type="button" style="margin:0"></button><button class="quiet" id="again" type="button">Make another</button></p>
+    <p class="hint"><a id="done-tx" rel="noopener" target="_blank">View the transaction</a></p>
+  </section>
+
+  <section id="history" style="margin-top:2.5em" hidden>
+    <h2 class="card-t">Your proofs</h2>
+    <ul class="list" id="proofs"></ul>
+    <p class="hint">This list is saved only in this browser. <button class="quiet" id="forget" type="button" style="margin-left:.5em">Clear list</button></p>
+  </section>
+</section>
+</main>
+<script type="module" src="/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,19 @@
+name: uptime
+on:
+  schedule: [{ cron: '7,37 * * * *' }]
+  workflow_dispatch:
+permissions: {}
+jobs:
+  health:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Site is up and can pay its fees
+        run: |
+          for try in 1 2 3; do
+            body=$(curl -sS -m 45 https://proofmatch-app.vercel.app/api/health) || body="no answer"
+            echo "$body"
+            if jq -e '.ok == true and .fees == "ok"' <<<"$body" >/dev/null 2>&1; then exit 0; fi
+            sleep 40
+          done
+          echo "::error::ProofMatch health check failed: $body"; exit 1

@@ -17,8 +17,11 @@ Part of ProofMatch: [proofmatch-circuits](https://github.com/ProofMatch/proofmat
 
 ```
 npm ci
-npm test
+npx playwright install chromium-headless-shell   # once; or set CHANNEL=chrome to use installed Chrome
+npm run check
 ```
+
+After editing `web/` or `app/amount.js`, run `npm run bundle` and commit the result.
 
 - Add or update a test for any behaviour change. Proof, verification or money paths need a failing-case test, not just a happy-path one.
 - Never commit keys, seeds, `.env` files or Stellar secret keys (`S...`).
