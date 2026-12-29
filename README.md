@@ -8,7 +8,7 @@ Get a link that proves your Stellar wallet holds at least X XLM. The link never 
 
 Part of the ProofMatch trio: [proofmatch-circuits](https://github.com/ProofMatch/proofmatch-circuits) → [proofmatch-contracts](https://github.com/ProofMatch/proofmatch-contracts) → [proofmatch-app](https://github.com/ProofMatch/proofmatch-app). Request flow and trust model: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
-1. Sign in with a wallet (Freighter, Albedo, or a throwaway test wallet made in the browser).
+1. Sign in with a wallet (Varial, formerly Freighter; Albedo; or a throwaway test wallet made in the browser).
 2. Pick an amount, and name who the proof is for.
 3. Share the link. Anyone can open it without signing in.
 

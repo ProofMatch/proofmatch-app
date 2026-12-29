@@ -34,11 +34,11 @@ const show = (id) => { for (const s of ['loading', 'signin', 'signedin']) $(s).h
 
 const wallets = {
   async freighter({ passphrase }) {
-    if (!(await freighter.isConnected()).isConnected) throw new Friendly('Freighter was not found. Install it from freighter.app and reload, or use Albedo.');
+    if (!(await freighter.isConnected()).isConnected) throw new Friendly('Varial (formerly Freighter) was not found. Install it from varialwallet.com and reload, or use Albedo.');
     const { address, error } = await freighter.requestAccess();
-    if (error || !address) throw new Friendly('Freighter did not share an account. Unlock it and approve the request.');
+    if (error || !address) throw new Friendly('Varial did not share an account. Unlock it and approve the request.');
     const net = await freighter.getNetwork();
-    if (net.networkPassphrase !== passphrase) throw new Friendly(`Freighter is on another network. Switch it to ${session.network} and try again.`);
+    if (net.networkPassphrase !== passphrase) throw new Friendly(`Varial is on another network. In Varial, open Settings, then Network, and choose ${session.network === 'mainnet' ? 'Main Net' : 'Test Net'}. Then try again.`);
     return { address, sign: async (xdr) => {
       const r = await freighter.signTransaction(xdr, { networkPassphrase: passphrase, address });
       if (r.error) throw new Friendly('You did not sign the request, so you are not signed in.');
@@ -71,7 +71,7 @@ async function signIn(kind) {
   const mine = ++attempt, buttons = document.querySelectorAll('[data-wallet]');
   $('albedo-sign').hidden = true;
   if (kind !== 'albedo') buttons.forEach((b) => { b.disabled = true; }); // an abandoned pop-up never reports back, so Albedo must stay retryable
-  status($('signin-status'), { test: 'Setting up a test wallet…', freighter: 'Waiting for Freighter…', albedo: 'Waiting for Albedo. No window? Allow pop-ups for this site, then choose Albedo again.' }[kind], 'spin');
+  status($('signin-status'), { test: 'Setting up a test wallet…', freighter: 'Waiting for Varial…', albedo: 'Waiting for Albedo. No window? Allow pop-ups for this site, then choose Albedo again.' }[kind], 'spin');
   try {
     const passphrase = session.network === 'mainnet' ? 'Public Global Stellar Network ; September 2015' : 'Test SDF Network ; September 2015';
     const wallet = await wallets[kind]({ passphrase });
@@ -124,6 +124,7 @@ async function enter() {
 }
 function signedOut(message) {
   session.account = null; balance = null;
+  job++; $('go').disabled = false; status($('make-status')); // a proof still running no longer owns the form
   show('signin'); status($('signin-status'), message || '', message ? 'err' : '');
 }
 
@@ -143,20 +144,24 @@ function drawChips(known = true) {
 }
 $('amount').oninput = () => drawChips();
 
+let job = 0; // only the latest submit may touch the form
 $('make').onsubmit = async (e) => {
   e.preventDefault();
   const el = $('make-status'), t = parseAmount($('amount').value);
   if (!t) return status(el, MESSAGES.invalid_threshold, 'err');
-  const account = session.account, current = () => session.account === account; // this proof belongs to the wallet on screen now
+  const mine = ++job, account = session.account, current = () => mine === job && session.account === account;
+  const redraw = () => { if (session.account === account) drawHistory(); }; // the list belongs to the wallet, not to this submit
   $('go').disabled = true;
   status(el, 'Making your proof and checking it on Stellar. This usually takes about 10 seconds.', 'spin');
   try {
     const j = await api('/api/proofs', { account, threshold: fmt(t).replace(/,/g, ''), note: $('note').value });
-    if (!j.verified && !j.pending) return status(el, `This wallet holds less than ${fmt(t)} XLM. Choose a smaller amount.`, 'err');
+    if (!j.verified && !j.pending) return current() && status(el, `This wallet holds less than ${fmt(t)} XLM. Choose a smaller amount.`, 'err');
     remember(account, { id: j.id, threshold: j.threshold, note: j.note, at: Date.now(), pending: j.pending }); // before waiting: a closed tab must not lose the link
+    redraw();
     if (j.pending) {
-      if (current()) { drawHistory(); status(el, 'Stellar is slow right now. Still waiting for confirmation.', 'spin'); }
+      if (current()) status(el, 'Stellar is slow right now. Still waiting for confirmation.', 'spin');
       await confirmed(account, j);
+      redraw();
     }
     if (!current()) return;
     status(el);
@@ -166,13 +171,12 @@ $('make').onsubmit = async (e) => {
     $('done-tx').href = `https://stellar.expert/explorer/${session.network === 'mainnet' ? 'public' : 'testnet'}/tx/${j.txHash}`;
     wireShare($('done-share'), () => url);
     $('make').hidden = true; $('done').hidden = false; $('done').focus();
-    drawHistory();
   } catch (err) {
     if (!current()) return;
     if (err.code === 'account_changed') { session = await api('/api/session').catch(() => session); if (session.account) await enter(); else return signedOut(err.message); }
     if (err.code === 'sign_in_required') return signedOut(err.message);
     status(el, explain(err), 'err');
-  } finally { $('go').disabled = false; }
+  } finally { if (mine === job) $('go').disabled = false; }
 };
 // The server ran out of time but the transaction may still land: watch for it instead of sending another.
 async function confirmed(account, j) {
@@ -187,16 +191,24 @@ $('again').onclick = () => { $('done').hidden = true; $('make').hidden = false; 
 /* ---------- history: this browser only, so our server never links an account to its proofs ---------- */
 
 const historyKey = (account = session.account) => `pm:proofs:${account}`;
-const history = (account) => { try { const h = JSON.parse(localStorage.getItem(historyKey(account))); return Array.isArray(h) ? h : []; } catch { return []; } };
+const history = (account) => { try { const h = JSON.parse(localStorage.getItem(historyKey(account))); return Array.isArray(h) ? h.filter((p) => p?.id) : []; } catch { return []; } };
 const save = (account, items) => { try { localStorage.setItem(historyKey(account), JSON.stringify(items.slice(0, 100))); } catch { /* storage blocked: the link is still on screen */ } };
 const remember = (account, p) => save(account, [p, ...history(account)]);
 const settle = (account, id) => save(account, history(account).map((p) => (p.id === id ? { ...p, pending: undefined } : p)));
-const isOnChain = (id) => fetch(`/api/proof/${id}`).then((r) => r.ok, () => false);
+// true, false (Stellar has no such proof) or null (could not find out, which is not a no)
+const isOnChain = (id) => fetch(`/api/proof/${id}`).then((r) => (r.ok ? true : r.status === 404 ? false : null), () => null);
+const checked = new Map(); // id -> the last answer in this page load
 const GIVE_UP_MS = 5 * 60_000; // a transaction is valid for 30 s, so by then it will never land
 async function recheckPending(account) {
-  for (const p of history(account).filter((x) => x.pending)) if (await isOnChain(p.id)) settle(account, p.id);
+  for (const p of history(account).filter((x) => x.pending)) {
+    const found = await isOnChain(p.id); checked.set(p.id, found);
+    if (found) settle(account, p.id);
+  }
   if (session.account === account) drawHistory();
 }
+// Only a real "no" may say so: a wrong one makes people pay for the same proof again.
+const waiting = (p) => (Date.now() - p.at < GIVE_UP_MS ? 'Waiting for Stellar'
+  : { undefined: 'Checking…', null: 'Could not check. Reload this page to try again.' }[checked.get(p.id)] ?? 'Not confirmed. Make a new proof.');
 function drawHistory() {
   const items = history();
   $('history').hidden = !items.length;
@@ -205,7 +217,7 @@ function drawHistory() {
     const text = `At least ${fmt(p.threshold)} XLM`; // no link until it works: a dead link would make the holder look dishonest
     left.append(p.pending ? text : Object.assign(document.createElement('a'), { href: `/v/${p.id}`, textContent: text }));
     if (p.note) left.append(` for ${p.note}`);
-    meta.textContent = p.pending ? (Date.now() - p.at < GIVE_UP_MS ? 'Waiting for Stellar' : 'Not confirmed. Make a new proof.') : new Date(p.at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+    meta.textContent = p.pending ? waiting(p) : new Date(p.at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
     li.append(left, meta);
     return li;
   }));
