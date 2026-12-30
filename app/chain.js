@@ -69,12 +69,15 @@ export function makeChain({ contractId, rpcUrl = 'https://soroban-testnet.stella
       // A relay for our contract only, not for anything anyone signs.
       if (!call || Address.fromScAddress(call.contractAddress).toString() !== contractId) throw coded('not_ours');
       const hash = Buffer.from(tx.hash()).toString('hex'), stop = Date.now() + waitMs;
-      const sent = await within(server.sendTransaction(tx)).catch(() => null); // no answer is not a no
+      const send = () => within(server.sendTransaction(tx)).catch(() => null); // no answer is not a no
+      const sent = await send(); let heard = !!sent;
       if (sent && !['PENDING', 'DUPLICATE'].includes(sent.status)) throw coded(sent.status === 'TRY_AGAIN_LATER' ? 'busy' : 'not_accepted', `send: ${sent.errorResult?.result?.type || sent.status}`);
       for (;;) {
         const r = await within(server.getTransaction(hash)).catch(() => null);
         if (r?.status === 'SUCCESS') return { result: 'done', hash };
         if (r?.status === 'FAILED') return { result: 'refused', hash }; // it ran, and the rules said no: nothing moved
+        // Never heard back, and Stellar doesn't have it: it may not have arrived, so send the same one again. Only a clear yes counts now.
+        if (!heard && r?.status === 'NOT_FOUND') heard = ['PENDING', 'DUPLICATE'].includes((await send())?.status);
         if (Date.now() + pollMs > stop) return { result: 'pending', hash };
         await sleep(pollMs);
       }

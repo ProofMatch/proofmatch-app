@@ -135,6 +135,12 @@ test('coming back to the tab again and again does not multiply the status checks
   await ask(worker); stall = 300; await worker.evaluate(() => { for (let i = 0; i < 6; i++) document.dispatchEvent(new Event('visibilitychange')); }); await worker.waitForTimeout(1000);
   let n = 0; worker.on('request', (r) => { if (r.url().includes('/api/deal/')) n++; }); await worker.waitForTimeout(9000); assert.ok(n >= 1 && n <= 3, `${n} checks in 9 seconds`);
 });
+test('before signing, says how the wallet will show the amount', async (worker, client) => {
+  const url = await ask(worker); await client.goto(base + url); await press(client, 'lock'); await client.locator('#wallets-why').getByText('If it shows 5000000000, that means 500 XLM.').waitFor();
+});
+test('worker opens the link while Stellar is down: the page recovers by itself', async (worker) => {
+  const url = await ask(worker); down = true; await worker.goto(base + url); await worker.getByText('We could not check this payment').first().waitFor(); down = false; await worker.getByText('Don’t start work yet').waitFor();
+});
 test('blocked storage: refuses a test wallet that would be lost', async (p) => {
   await p.addInitScript(() => { Storage.prototype.setItem = () => { throw new Error('blocked'); }; }); await p.goto(`${base}/app`); await p.fill('#note', 'Job'); await p.fill('#amount', '5'); await p.click('#go'); await testWallet(p);
   await p.getByText('won’t save a test wallet').waitFor();

@@ -30,6 +30,15 @@ test('a lost send reply and dropped polls still end in the real outcome', async 
   assert.equal(r.result, 'done');
 });
 
+test('a payment Stellar never received is sent again, and only until it is received', async () => {
+  let sends = 0, polls = 0;
+  const r = await chain({ sendTransaction: async () => { if (++sends < 3) throw new Error('timeout'); return { status: 'PENDING' }; }, getTransaction: async () => (sends >= 3 && ++polls > 4 ? { status: 'SUCCESS' } : { status: 'NOT_FOUND' }) }).submit(ours);
+  assert.equal(r.result, 'done'); assert.equal(sends, 3);
+  // Once it may have arrived, a "no" to the repeat proves nothing: keep looking.
+  let first = true; const again = await chain({ sendTransaction: async () => { if (first) { first = false; throw new Error('timeout'); } return { status: 'ERROR' }; }, getTransaction: async () => ({ status: 'NOT_FOUND' }) }).submit(ours);
+  assert.equal(again.result, 'pending');
+});
+
 test('slow or hung network: pending, never "failed"', async () => {
   for (const getTransaction of [async () => ({ status: 'NOT_FOUND' }), () => new Promise(() => {})]) assert.equal((await chain({ sendTransaction: async () => ({ status: 'PENDING' }), getTransaction }).submit(ours)).result, 'pending');
 });

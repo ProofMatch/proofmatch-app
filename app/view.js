@@ -34,7 +34,7 @@ export function dealView({ terms, deal, now, readAt = now, me = null, when }) {
       what = 'asked for'; says = ['<b>Don’t start work yet.</b> Send this link to your client. When they lock the money, this page turns green.'];
       acts = share('Share link') + (me.solo ? link('lock', 'Trying it alone? Play the client') : '');
     } else {
-      what = 'to lock for this job'; says = ['The worker can start once it’s locked. You can’t take it back yourself.', `They can collect it after ${days}. Unhappy before then? You can freeze it, but that isn’t a refund.`, 'Only lock it if you know who sent this. We haven’t checked who they are.'];
+      what = 'to lock for this job'; says = ['The worker can start once it’s locked. You can’t take it back yourself.', `${days} after you lock it they can collect it, finished or not. You can freeze it before then, but only they can send it back.`, 'Only lock it if you know who sent this. We haven’t checked who they are.'];
       acts = main('lock', 'Review and lock') + link('identify', 'I’m the worker');
     }
   } else if (at === 'locked') {
@@ -42,7 +42,7 @@ export function dealView({ terms, deal, now, readAt = now, me = null, when }) {
       what = 'held for the worker'; says = [`${timer} to freeze it if you’re unhappy. From ${due} the worker can collect it.`];
       acts = main('release', 'Pay the worker now') + alt('object', 'Freeze payment');
     } else if (worker) {
-      what = 'is locked for you'; says = ['<b>You can start work.</b> The client can’t take it back, and neither can we.', `You can collect it from ${due} (${timer}). The client can pay sooner. They can also freeze it before then, and then nobody gets it until they pay or you give it back.`];
+      what = 'is locked for you'; says = ['<b>You can start work.</b> The client can’t take it back, and neither can we.', `You can collect it from ${due} (${timer}). The client can pay sooner. They can also freeze it before then. Then it’s stuck, maybe for good, unless they pay or you give it back.`];
       acts = '<button type="button" class="btn" data-remind>Add a reminder</button>' + link('give_back', 'Can’t do the job? Give it back');
     } else {
       what = 'held for one worker'; says = [me?.stranger ? '<b class="bad">This doesn’t pay any wallet you’ve used in this browser.</b> If you’re the worker, don’t start work: ask your client to use the link you made.' : `<b>Are you the worker? Don’t start yet.</b> Connect your wallet first, to check this money is really for you.`, `From ${due} it can be paid to ${esc(short(terms.worker))}, unless the client freezes it before then.`];

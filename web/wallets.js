@@ -51,7 +51,7 @@ const connect = {
   async albedo() {
     const { pubkey } = await albedo.publicKey({}).catch(() => { throw new Friendly('Albedo did not share an account. Allow pop-ups for this site and try again.'); });
     return { address: pubkey, sign: async (xdr) => {
-      const b = $('albedo-sign'); say('One more step: approve it in Albedo.'); b.hidden = false; b.focus(); // phones block pop-ups that do not come straight from a tap
+      const b = $('albedo-sign'); say(`One more step: approve it in Albedo. ${hint}`.trim()); b.hidden = false; b.focus(); // phones block pop-ups that do not come straight from a tap
       await new Promise((done) => { b.onclick = () => { b.hidden = true; done(); }; });
       say(WAIT.albedo, 'spin');
       return (await albedo.tx({ xdr, pubkey, network: 'testnet', submit: false }).catch(declined)).signed_envelope_xdr;
@@ -64,7 +64,7 @@ const connect = {
     return w;
   },
 };
-const WAIT = { varial: 'Waiting for Varial…', albedo: 'Waiting for Albedo. No window? Allow pop-ups for this site, press Cancel, then try again.', test: 'Opening your test wallet…' };
+const WAIT = { varial: 'Waiting for Varial…', albedo: 'Waiting for Albedo. No window, or closed it? Press Cancel and try again. You may need to allow pop-ups.', test: 'Opening your test wallet…' };
 
 // The wallets this browser has used: tells people "this is your wallet" without asking again. Never sent anywhere.
 const ME = 'pm:me';
@@ -82,8 +82,10 @@ export const ask = (dialog, buttons) => new Promise((done) => {
   dialog.showModal();
 });
 
-let kind = null;
-export const forget = () => { kind = null; };
+let kind = null, held = null, hint = '';
+export const forget = () => { kind = held = null; };
+/** Wallets show contract calls in raw units. Said just before the wallet opens, because we can't change its screen. */
+export const explainSigning = (text) => { hint = text; };
 /** The wallet to use, asking once per page. */
 export async function wallet(side, why = '') {
   say();
@@ -95,7 +97,8 @@ export async function wallet(side, why = '') {
   }
   say(WAIT[kind], 'spin');
   try {
-    const w = await waiting(connect[kind](side), kind !== 'test'); remember(w.address);
+    const w = held ?? await waiting(connect[kind](side), kind !== 'test'); remember(w.address);
+    if (kind === 'albedo') held = w; // it asks for a password every time, so ask who they are once per page
     return { address: w.address, sign: (xdr) => waiting(Promise.resolve(w.sign(xdr)), kind !== 'test') };
   } catch (e) { kind = null; throw e; }
 }
@@ -105,8 +108,7 @@ export async function funded(address, fn) {
   try { return await fn(); } catch (e) {
     if (e.code !== 'account_missing') throw e;
     say('Getting free test XLM for this wallet…', 'spin');
-    const r = await fetch(`https://friendbot.stellar.org/?addr=${address}`).catch(() => null);
-    if (!r?.ok) throw new Friendly('The free test XLM service is busy. Try again in a minute.');
-    for (let i = 0; ; i++) try { return await fn(); } catch (again) { if (again.code !== 'account_missing' || i === 5) throw again; await new Promise((d) => setTimeout(d, 1500)); }
+    await fetch(`https://friendbot.stellar.org/?addr=${address}`, { signal: AbortSignal.timeout(20_000) }).catch(() => null); // it may have worked even if the answer got lost, so look either way
+    for (let i = 0; ; i++) try { return await fn(); } catch (again) { if (again.code !== 'account_missing') throw again; if (i === 5) throw new Friendly('The free test XLM service is busy. Try again in a minute.'); await new Promise((d) => setTimeout(d, 1500)); }
   }
 }

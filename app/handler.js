@@ -104,7 +104,7 @@ export function createHandler({ contract, chain, origin, trustProxy = false, clo
 
   const send = (res, code, type, body, headers = {}) => { res.writeHead(code, { ...SECURITY, 'content-type': type, 'cache-control': 'no-store', ...headers }); res.end(body); };
   const json = (res, code, obj) => send(res, code, 'application/json', JSON.stringify(obj));
-  const page = (res, code, title, text) => send(res, code, HTML, messagePage(title, text));
+  const page = (res, code, title, text, headers) => send(res, code, HTML, messagePage(title, text, !!headers), headers);
 
   return async function handler(req, res) {
     let pathname; try { pathname = new URL(req.url, 'http://x').pathname; } catch { return json(res, 400, { error: 'invalid_request' }); }
@@ -140,7 +140,7 @@ export function createHandler({ contract, chain, origin, trustProxy = false, clo
     } catch (e) {
       console.error(`${req.method} ${pathname.slice(0, 16)} failed: ${e.message}`); // detail stays in the server log only
       if (res.headersSent) return res.end();
-      return wantsPage ? page(res, 503, 'We could not check this payment', 'The Stellar network did not answer, so we don’t know if the money is locked. Try again in a minute, and do not start work until you see it.') : json(res, 500, { error: 'internal' });
+      return wantsPage ? page(res, 503, 'We could not check this payment', 'The Stellar network did not answer, so we don’t know if the money is locked. This page tries again every 10 seconds. Do not start work until you see it.', { refresh: '10' }) : json(res, 500, { error: 'internal' });
     }
   };
 }

@@ -1,7 +1,7 @@
 // The payment page. Keeps itself up to date, so the worker sees it turn green.
 import { dealView, left, short, span, STATE } from '../app/view.js';
 import { fmt } from '../app/amount.js';
-import { $, api, ask, explain, forget, Friendly, funded, mine, say, solo, wallet } from './wallets.js';
+import { $, api, ask, explain, explainSigning, forget, Friendly, funded, mine, say, solo, wallet } from './wallets.js';
 import { copy, wireShare } from './share.js';
 
 const root = $('deal'), { code, worker, amount, period, note } = root.dataset, xlm = `${fmt(amount)} XLM`;
@@ -77,6 +77,7 @@ async function sure(action) {
   $('sure-list').replaceChildren(...list.map((t) => Object.assign(document.createElement('li'), { textContent: t })));
   return !!(await ask($('sure'), [$('sure-yes')]));
 }
+const RAW = `Your wallet may show only the fee. If it shows ${amount}, that means ${xlm}.`; explainSigning(RAW);
 const NEEDS = { release: () => [deal.client, 'locked the money'], object: () => [deal.client, 'locked the money'], give_back: () => [worker, 'gets paid'] };
 const record = (text, hash) => { say(`${text} `); if (hash) $('status').append(Object.assign(document.createElement('a'), { href: `https://stellar.expert/explorer/testnet/tx/${hash}`, target: '_blank', rel: 'noopener', textContent: 'See it on the public record' })); };
 
@@ -88,13 +89,13 @@ async function act(action) {
     if (action === 'identify') {
       forget(); await wallet(deal ? 'client' : 'worker', 'So we can show you what you can do here. Connecting moves nothing.'); say(); draw();
     } else {
-      const w = await wallet(action === 'give_back' ? 'worker' : 'client', action === 'lock' ? `The money comes from this wallet.` : ''), before = deal?.status;
+      const w = await wallet(action === 'give_back' ? 'worker' : 'client', action === 'lock' ? `The money comes from this wallet. ${RAW}` : RAW), before = deal?.status;
       const [needed, role] = NEEDS[action]?.() ?? [];
       if (needed && w.address !== needed) { forget(); throw new Friendly(`This isn’t the wallet that ${role}. Switch to ${short(needed)} and try again. Nothing was sent.`); }
       say('Preparing…', 'spin');
       const until = now() + 330; // the transaction is valid for 300 s
       const { xdr } = await funded(w.address, () => api('/api/tx', { action, account: w.address, code }));
-      say('Waiting for your approval…', 'spin');
+      say(`Waiting for your approval… ${RAW}`, 'spin');
       const signed = await w.sign(xdr);
       if (action === 'cheat') bolt.classList.add('rattle');
       say(action === 'cheat' ? 'Trying to take the money…' : 'Waiting for Stellar to confirm. This takes about 5 seconds.', 'spin');

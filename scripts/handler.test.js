@@ -67,7 +67,7 @@ test('page: an altered link never looks like a payment', async (t) => {
 test('page: when Stellar is down it says so, and never guesses', async (t) => {
   quiet(t); const s = await serve(t, { get: async () => { throw new Error('rpc at /secret'); } });
   const r = await fetch(`${s.base}/p/${CODE}`), html = await r.text();
-  assert.equal(r.status, 503); assert.ok(html.includes('do not start work') && !html.includes('secret'));
+  assert.equal(r.status, 503); assert.ok(html.includes('Do not start work') && !html.includes('secret')); assert.equal(r.headers.get('refresh'), '10'); assert.ok(html.includes('Try again now'));
   const j = await fetch(`${s.base}/api/deal/${CODE}`); assert.equal(j.status, 500); assert.deepEqual(await j.json(), { error: 'internal' });
 });
 
