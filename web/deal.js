@@ -1,65 +1,116 @@
 // The payment page. Keeps itself up to date, so the worker sees it turn green.
-import { dealView } from '../app/view.js';
-import { $, api, explain, funded, mine, say, solo, wallet } from './wallets.js';
-import { wireShare } from './share.js';
+import { dealView, left, short, span, STATE } from '../app/view.js';
+import { fmt } from '../app/amount.js';
+import { $, api, ask, explain, forget, Friendly, funded, mine, say, solo, wallet } from './wallets.js';
+import { copy, wireShare } from './share.js';
 
-const root = $('deal'), { code, worker, amount, period, note } = root.dataset;
-const terms = { worker, amount, period: Number(period), note };
-const when = (s) => new Date(s * 1000).toLocaleString(undefined, { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
-let deal = JSON.parse(root.dataset.deal), skew = Number(root.dataset.now) - Math.floor(Date.now() / 1000), shown, busy = false, pending = false, timer;
+const root = $('deal'), { code, worker, amount, period, note } = root.dataset, xlm = `${fmt(amount)} XLM`;
+const terms = { worker, amount, period: Number(period), note }, url = location.origin + location.pathname;
+const when = (s) => new Date(s * 1000).toLocaleString(undefined, { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+const device = () => Math.floor(Date.now() / 1000);
+let deal = JSON.parse(root.dataset.deal), readAt = Number(root.dataset.now), skew = readAt - device();
+let shown, at, view, busy = false, pending = null, seen = null, timer;
+const now = () => device() + skew; // the server's clock, not this device's
 
-const now = () => Math.floor(Date.now() / 1000) + skew; // the server's clock, not this device's
 function me() {
   const a = mine(), roles = { worker: a.includes(worker), client: !!deal && a.includes(deal.client), solo: solo(worker) };
-  return roles.worker || roles.client ? roles : null;
+  return roles.worker || roles.client ? roles : a.length ? { stranger: true } : null;
 }
+const buttons = () => root.querySelectorAll('[data-act]').forEach((b) => { b.disabled = busy || (!!pending && b.dataset.act !== 'identify'); });
 function draw() {
-  const v = dealView({ terms, deal, now: now(), me: me(), when }), next = JSON.stringify([v.html]);
-  if (next === shown) return; // leave the page alone: a redraw would drop keyboard focus
-  if (pending) { pending = false; say(); } // the change we were waiting for
-  shown = next; root.innerHTML = v.html; document.title = `${v.title} · ProofMatch`; document.body.className = `glow ${v.at}`;
-  root.querySelectorAll('[data-act]').forEach((b) => { b.onclick = () => act(b.dataset.act); });
-  root.querySelectorAll('[data-share]').forEach((b) => wireShare(b, () => location.origin + location.pathname));
-  lockButtons();
+  const v = dealView({ terms, deal, now: now(), readAt, me: me(), when });
+  // The countdown ticks on its own; anything else that changed redraws, keeping the reader's place.
+  const same = v.html.replace(/(data-due="\d+">)[^<]*/g, '$1');
+  if (same !== shown) {
+    const held = document.activeElement, inside = root.contains(held), key = inside && (['act', 'copy', 'share', 'remind'].filter((k) => k in held.dataset).map((k) => `[data-${k}${held.dataset[k] ? `="${held.dataset[k]}"` : ''}]`)[0] ?? (held.tagName === 'SUMMARY' && 'summary')), opened = root.querySelector('details')?.open;
+    shown = same; root.innerHTML = v.html; document.title = `${v.stale ? 'Unconfirmed: ' : ''}${v.title} · ProofMatch`; document.body.className = v.body;
+    document.querySelector('meta[name=theme-color]').content = getComputedStyle(document.body).getPropertyValue('--page').trim() || '#14213d';
+    if (opened) root.querySelector('details').open = true;
+    root.querySelectorAll('[data-act]').forEach((b) => { b.onclick = () => act(b.dataset.act); });
+    root.querySelectorAll('[data-share]').forEach((b) => wireShare(b, () => url));
+    root.querySelectorAll('[data-copy]').forEach((b) => { b.onclick = () => copy(b, b.dataset.copy === 'worker' ? `You froze ${xlm} for “${note}”. What needs fixing? When you’re happy, you can pay here: ${url}` : `I’ve frozen ${xlm} for “${note}”. Let’s agree what needs fixing. You can see it here: ${url}`); });
+    root.querySelectorAll('[data-remind]').forEach((b) => { b.onclick = remind; });
+    buttons();
+    if (inside) ((key && root.querySelector(key)) || root.querySelector('h1')).focus({ preventScroll: true });
+    // One short sentence, not the whole page. A question about the old state is closed first: it no longer applies, and it would hide the news.
+    const first = root.querySelector('.says')?.textContent, looks = `${v.body}|${first?.replace(/\d.*/, '')}`;
+    if (at && at !== v.at) { document.querySelectorAll('dialog[open]').forEach((d) => d.close()); $('live').textContent = `${STATE[v.at]}. ${root.querySelector('h1').textContent}`; } else if (view && view !== looks) $('live').textContent = first;
+    at = v.at; view = looks;
+  }
+  root.querySelectorAll('[data-due]').forEach((e) => { const t = left(e.dataset.due - now()); if (e.textContent !== t) e.textContent = t; });
 }
-const lockButtons = () => root.querySelectorAll('[data-act]').forEach((b) => { b.disabled = busy; });
 async function refresh() {
   const r = await api(`/api/deal/${code}`);
-  deal = r.deal; skew = r.now - Math.floor(Date.now() / 1000); draw();
+  if (r.now < readAt) return; // an older answer that arrived late
+  deal = r.deal; readAt = r.now; skew = r.now - device();
+  if (seen && deal?.status !== seen.before) seen.go({ result: 'done' });
+  if (pending && deal?.status !== pending.before) { pending = null; say(); }
+  else if (pending && r.now > pending.until) { pending = null; say('It didn’t go through, and nothing moved. You can try again.', 'err'); }
+  draw(); buttons();
 }
 async function watch() {
   clearTimeout(timer);
-  if (!document.hidden) await refresh().catch(() => {}); // keeps showing the last known state; a reload says if Stellar is down
-  timer = setTimeout(watch, deal ? 15_000 : 4_000);
+  if (!document.hidden) await refresh().catch(() => {}); // the page itself says when it is out of date
+  const soon = deal?.status === 'locked' ? Math.max(1, deal.due - now()) * 1000 + 500 : Infinity; // look again right at the deadline
+  clearTimeout(timer); // two looks can overlap: keep one timer, not one each
+  timer = setTimeout(watch, Math.min(deal && !pending && at !== 'checking' ? 15_000 : 4_000, soon));
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) watch(); });
 
+function remind() {
+  const t = (s) => new Date(s * 1000).toISOString().replace(/[-:]|\.\d+/g, ''), text = (s) => s.replace(/[\\,;]/g, '\\$&');
+  const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//ProofMatch//EN', 'BEGIN:VEVENT', `UID:${code.slice(-24)}@proofmatch`, `DTSTAMP:${t(now())}`, `DTSTART:${t(deal.due)}`, `SUMMARY:${text(`Collect ${xlm} for ${note}`)}`, `DESCRIPTION:${url}`, 'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:Collect your pay', 'TRIGGER:PT0M', 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
+  const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([ics], { type: 'text/calendar' })), download: 'collect-your-pay.ics' });
+  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
+}
+
 const SURE = {
-  release: 'Pay the worker now? This is final.',
-  object: 'Object? The money stays frozen until you pay or the worker gives it back. You will not get it back on your own.',
-  give_back: 'Give the money back to the client? This is final.',
+  lock: () => ({ title: `Lock ${xlm}?`, yes: `Lock ${xlm}`, list: ['You can’t cancel or take it back yourself.', `The worker can collect it ${span(terms.period)} from now, or sooner if you pay.`, 'If you’re unhappy, you can freeze it before then. Freezing doesn’t refund you: only the worker can send it back.', 'If neither of you gives way, it stays locked for good.'] }),
+  release: () => ({ title: `Pay ${xlm} now?`, yes: 'Pay the worker', list: ['The worker gets it straight away.', 'This is final.'] }),
+  object: () => ({ title: 'Freeze this payment?', yes: 'Freeze payment', list: ['This does not refund you. Only the worker can send the money back.', 'The worker can’t collect it until you pay.', 'You can’t undo a freeze, except by paying.', 'Try asking the worker to fix it first.'] }),
+  give_back: () => ({ title: `Give ${xlm} back?`, yes: 'Give it back', list: ['It goes to the client’s wallet, not yours.', 'This is final.'] }),
 };
-const DONE = { lock: 'Locked. Send the worker this same link: it is green for them too.', release: 'Paid.', object: 'Your objection is recorded. The money is frozen.', give_back: 'The money went back to the client.', collect: 'Paid.' };
+async function sure(action) {
+  if (!SURE[action]) return true;
+  const { title, yes, list } = SURE[action]();
+  $('sure-t').textContent = title; $('sure-yes').textContent = yes;
+  $('sure-list').replaceChildren(...list.map((t) => Object.assign(document.createElement('li'), { textContent: t })));
+  return !!(await ask($('sure'), [$('sure-yes')]));
+}
+const NEEDS = { release: () => [deal.client, 'locked the money'], object: () => [deal.client, 'locked the money'], give_back: () => [worker, 'gets paid'] };
+const record = (text, hash) => { say(`${text} `); if (hash) $('status').append(Object.assign(document.createElement('a'), { href: `https://stellar.expert/explorer/testnet/tx/${hash}`, target: '_blank', rel: 'noopener', textContent: 'See it on the public record' })); };
 
 async function act(action) {
-  if (busy || (SURE[action] && !confirm(SURE[action]))) return;
-  busy = true; lockButtons(); $('refused').hidden = true;
+  if (busy || (pending && action !== 'identify') || !(await sure(action))) return;
+  busy = true; buttons();
+  const bolt = root.querySelector('.bolt');
   try {
-    const w = await wallet(action === 'give_back' ? 'worker' : 'client');
-    say('Preparing…', 'spin');
-    const { xdr } = await funded(w.address, () => api('/api/tx', { action, account: w.address, code }));
-    say('Waiting for your approval…', 'spin');
-    const signed = await w.sign(xdr);
-    say(action === 'cheat' ? 'Sending your attempt to Stellar…' : 'Waiting for Stellar to confirm. This takes about 5 seconds.', 'spin');
-    const r = await api('/api/submit', { xdr: signed });
-    await refresh().catch(() => {});
-    if (r.result === 'pending') { pending = true; say('Stellar is slow right now. This page updates by itself when it goes through. Don’t send it again.', 'spin'); }
-    else if (action === 'cheat' && r.result === 'refused') {
-      say(); $('refused-tx').href = `https://stellar.expert/explorer/testnet/tx/${r.hash}`;
-      $('refused').hidden = false; $('refused').scrollIntoView({ behavior: 'smooth', block: 'center' }); $('refused').focus({ preventScroll: true });
-    } else if (r.result === 'refused') say('Stellar refused this, so nothing moved. The payment may have just changed: check above, then try again.', 'err');
-    else { say(DONE[action], 'good'); scrollTo({ top: 0, behavior: 'smooth' }); }
-  } catch (e) { say(explain(e), 'err'); refresh().catch(() => {}); }
-  busy = false; lockButtons();
+    if (action === 'identify') {
+      forget(); await wallet(deal ? 'client' : 'worker', 'So we can show you what you can do here. Connecting moves nothing.'); say(); draw();
+    } else {
+      const w = await wallet(action === 'give_back' ? 'worker' : 'client', action === 'lock' ? `The money comes from this wallet.` : ''), before = deal?.status;
+      const [needed, role] = NEEDS[action]?.() ?? [];
+      if (needed && w.address !== needed) { forget(); throw new Friendly(`This isn’t the wallet that ${role}. Switch to ${short(needed)} and try again. Nothing was sent.`); }
+      say('Preparing…', 'spin');
+      const until = now() + 330; // the transaction is valid for 300 s
+      const { xdr } = await funded(w.address, () => api('/api/tx', { action, account: w.address, code }));
+      say('Waiting for your approval…', 'spin');
+      const signed = await w.sign(xdr);
+      if (action === 'cheat') bolt.classList.add('rattle');
+      say(action === 'cheat' ? 'Trying to take the money…' : 'Waiting for Stellar to confirm. This takes about 5 seconds.', 'spin');
+      // Signed and on its way. Whichever answers first wins: the server following it, or our own look at the payment.
+      const landed = new Promise((go) => { seen = action === 'cheat' ? null : { before, go }; });
+      const sent = api('/api/submit', { xdr: signed }).catch((e) => { if (typeof e.code === 'string' && e.code !== 'internal') throw e; return { result: 'pending' }; }); // no answer is not a no
+      const r = await Promise.race([sent, landed]);
+      if (action === 'cheat') record(r.result === 'refused' ? 'Refused. The money didn’t move.' : 'Stellar is slow and hasn’t answered yet.', r.hash);
+      else if (r.result === 'pending') { pending = { before, until }; say('Stellar is slow right now. This page updates by itself when it goes through. Don’t send it again.', 'spin'); }
+      else if (r.result === 'refused') say('Stellar refused this, so nothing moved. The payment may have just changed: check above, then try again.', 'err');
+      else { say(); await refresh().catch(() => {}); if (deal?.status === before) { pending = { before, until }; say('Done. Waiting for the page to catch up…', 'spin'); } scrollTo({ top: 0 }); }
+    }
+  } catch (e) { say(explain(e), e.message ? 'err' : ''); }
+  root.querySelector('.bolt')?.classList.remove('rattle');
+  busy = false; seen = null; buttons();
+  if (!root.contains(document.activeElement)) (root.querySelector(`[data-act="${action}"]:enabled`) ?? root.querySelector('h1')).focus({ preventScroll: true }); // a disabled button drops the keyboard
+  watch();
 }
-draw(); setInterval(draw, 1000); /* deadlines pass even when Stellar does not answer */ timer = setTimeout(watch, 4_000); // the page arrived with fresh state
+draw(); setInterval(draw, 1000); timer = setTimeout(watch, 4_000); // the page arrived with fresh state

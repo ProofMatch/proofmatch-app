@@ -1,7 +1,7 @@
 // app/chain.js against a scripted RPC server.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Account, Asset, Contract, Keypair, Networks, Operation, TransactionBuilder, xdr } from '@stellar/stellar-sdk';
+import { Account, Address, Asset, Contract, Keypair, Networks, Operation, SorobanDataBuilder, TransactionBuilder, nativeToScVal, scValToNative, xdr } from '@stellar/stellar-sdk';
 import { makeChain, termsScVal } from '../app/chain.js';
 import { decode, encode } from '../app/terms.js';
 
@@ -61,4 +61,27 @@ test('a node with trouble is asked once more; a contract refusal is not', async 
 test('a worker who signs is looked up once: the network rejects a repeated key', async () => {
   let asked; await chain({ getLedgerEntries: async (...keys) => { asked = keys.length; return { entries: [entry(W)] }; }, simulateTransaction: async () => ({ error: 'HostError: Error(Contract, #103)', events: [] }) }).prepare('give_back', W.publicKey(), terms).catch(() => {});
   assert.equal(asked, 1);
+});
+
+test('each on-chain status is read as what it is', async () => {
+  const map = (o) => xdr.ScVal.scvMap(Object.entries(o).map(([k, val]) => new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol(k), val })));
+  for (const [n, status] of [[1, 'locked'], [2, 'objected'], [3, 'paid'], [4, 'returned']]) {
+    const retval = map({ client: new Address(A.publicKey()).toScVal(), due: nativeToScVal(9n, { type: 'u64' }), status: nativeToScVal(n, { type: 'u32' }) });
+    assert.deepEqual(await chain({ simulateTransaction: async () => ({ transactionData: {}, result: { retval } }) }).get(terms), { client: A.publicKey(), due: 9, status });
+  }
+});
+
+test('each action calls the right function with the right arguments', async () => {
+  const c = chain({ getLedgerEntries: async () => ({ entries: [entry(A), entry(W)] }), simulateTransaction: async () => ({ id: '1', latestLedger: 1, events: [], _parsed: true, minResourceFee: '100', transactionData: new SorobanDataBuilder(), result: { auth: [], retval: xdr.ScVal.scvVoid() } }) });
+  for (const [action, fn] of Object.entries({ lock: 'lock', release: 'release', object: 'object', collect: 'collect', give_back: 'give_back', cheat: 'give_back' })) {
+    const tx = TransactionBuilder.fromXDR(await c.prepare(action, A.publicKey(), terms), Networks.TESTNET), call = tx.operations[0].func.invokeContract, args = call.args.map(scValToNative);
+    assert.equal(String(call.functionName), fn); assert.equal(tx.source, A.publicKey()); assert.equal(args.at(-1).worker, W.publicKey()); assert.deepEqual(args.slice(0, -1), action === 'lock' ? [A.publicKey()] : []);
+  }
+});
+
+test('a repeat of the same transaction is followed, two operations are refused, a missing worker only stops locking', async () => {
+  assert.equal((await chain({ sendTransaction: async () => ({ status: 'DUPLICATE' }), getTransaction: async () => ({ status: 'SUCCESS' }) }).submit(ours)).result, 'done');
+  const op = () => new Contract(OURS).call('lock', termsScVal(terms)), two = new TransactionBuilder(new Account(A.publicKey(), '1'), { fee: '100', networkPassphrase: Networks.TESTNET }).addOperation(op()).addOperation(op()).setTimeout(300).build();
+  two.sign(A); await assert.rejects(chain({}).submit(two.toXDR()), { code: 'not_ours' });
+  await assert.rejects(chain({ getLedgerEntries: async () => ({ entries: [entry(A)] }), simulateTransaction: async () => ({ error: 'Error(Contract, #104)', events: [] }) }).prepare('release', A.publicKey(), terms), { code: 'finished' });
 });

@@ -5,6 +5,7 @@ import { createServer, request } from 'node:http';
 import { Keypair } from '@stellar/stellar-sdk';
 import { createHandler, handlerFromEnv, originFromEnv } from '../app/handler.js';
 import { decode, encode } from '../app/terms.js';
+import { phase } from '../app/view.js';
 
 const W = Keypair.random().publicKey(), CLIENT = Keypair.random().publicKey(), NOW = 1_800_000_000;
 const CODE = encode({ worker: W, amount: 5_000_000_000n, period: 604_800, note: 'Logo design' });
@@ -39,26 +40,27 @@ test('link: bad input is refused with a reason', async (t) => {
   assert.equal((await (await gone.post('/api/link', good)).json()).error, 'account_missing');
 });
 
-test('page: green only when the chain says so', async (t) => {
-  const s = await serve(t), green = /class="glow (locked|ready|paid)"/;
-  const see = async (deal, text) => { const [code, html] = await s.html(deal); assert.equal(code, 200); assert.ok(html.includes(text), text); return html; };
-  const waiting = await see(null, 'Don’t start work yet'); assert.ok(!green.test(waiting) && !waiting.includes('✓ Locked'));
-  assert.match(await see(LOCKED, '✓ Locked'), green);
+test('page: each state says what it is, and the server never paints it green', async (t) => {
+  const s = await serve(t), see = async (deal, text) => { const [code, html] = await s.html(deal); assert.equal(code, 200); assert.ok(html.includes(text), text); assert.ok(!/<body class="[^"]*yours/.test(html)); return html; };
+  const waiting = await see(null, 'Only lock it if you know who sent this'); assert.ok(waiting.includes('Not locked yet') && !waiting.includes('bolt shut'));
+  assert.ok((await see(LOCKED, 'Are you the worker? Don’t start yet.')).includes('bolt shut'));
   await see({ ...LOCKED, due: NOW }, 'Ready to collect');
-  const objected = await see({ ...LOCKED, status: 'objected', due: NOW - 5 }, 'is frozen'); assert.ok(!green.test(objected) && !objected.includes('data-act="collect"'));
-  await see({ ...LOCKED, status: 'paid' }, 'was paid to the worker');
-  assert.ok(!green.test(await see({ ...LOCKED, status: 'returned' }, 'went back to the client')));
+  assert.ok(!(await see({ ...LOCKED, status: 'objected', due: NOW - 5 }, 'is frozen')).includes('data-act="collect"'));
+  await see({ ...LOCKED, status: 'paid' }, 'paid to the worker'); await see({ ...LOCKED, status: 'returned' }, 'went back to the client');
 });
 
-test('page: names the wallet that gets paid, in full, and warns to check it', async (t) => {
-  const [, html] = await (await serve(t)).html(LOCKED);
-  assert.ok(html.includes(W) && html.includes('Check that this is your wallet'));
+test('page: names both wallets in full', async (t) => {
+  const [, html] = await (await serve(t)).html(LOCKED); assert.ok(html.includes(W) && html.includes(CLIENT));
+});
+
+test('view: after the deadline, "ready" needs an answer from after the deadline', () => {
+  assert.equal(phase(LOCKED, LOCKED.due, LOCKED.due - 1), 'checking'); assert.equal(phase(LOCKED, LOCKED.due, LOCKED.due), 'ready'); assert.equal(phase({ ...LOCKED, status: 'objected' }, LOCKED.due + 9, 0), 'objected');
 });
 
 test('page: an altered link never looks like a payment', async (t) => {
   const s = await serve(t, { get: async () => LOCKED });
   for (const bad of [CODE.slice(0, 40), 'A'.repeat(84), CODE.slice(0, -1) + '!']) {
-    const r = await fetch(`${s.base}/p/${bad}`); assert.equal(r.status, 404); assert.ok(!/✓ Locked/.test(await r.text()));
+    const r = await fetch(`${s.base}/p/${bad}`); assert.equal(r.status, 404); assert.ok(!/bolt shut/.test(await r.text()));
   }
 });
 
@@ -115,7 +117,7 @@ test('security headers everywhere; pages and icons are served, other files are n
     const h = (await fetch(s.base + p)).headers;
     assert.match(h.get('content-security-policy'), /script-src 'self';.*frame-ancestors 'none'/, p); assert.equal(h.get('referrer-policy'), 'no-referrer', p);
   }
-  for (const p of ['/deal.js', '/app.js', '/testwallet.js', '/site.css', '/og.png', '/icon-192.png', '/manifest.webmanifest']) assert.equal((await fetch(s.base + p)).status, 200, p);
+  for (const p of ['/deal.js', '/app.js', '/home.js', '/testwallet.js', '/site.css', '/og.png', '/icon-192.png', '/manifest.webmanifest']) assert.equal((await fetch(s.base + p)).status, 200, p);
   for (const p of ['/index.html', '/../handler.js', '/%2e%2e/handler.js', '/.env.local']) assert.equal((await fetch(s.base + p)).status, 404, p);
   assert.ok((await (await fetch(s.base + '/app')).text()).includes('data-wallet="varial"'));
 });

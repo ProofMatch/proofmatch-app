@@ -13,6 +13,7 @@ const DAY = 'public, max-age=86400', YEAR = 'public, max-age=31536000, immutable
 const HTML = 'text/html; charset=utf-8', JS = 'text/javascript; charset=utf-8';
 const STATIC = new Map([
   ['/', asset('index.html', HTML, REVALIDATE)],
+  ['/home.js', asset('home.js', JS, REVALIDATE)],
   ['/app', { ...asset('app.html', HTML, REVALIDATE), body: file('app.html').toString().replace('<!--wallets-->', () => WALLETS) }],
   ['/site.css', asset('site.css', 'text/css; charset=utf-8', REVALIDATE)],
   ['/app.js', asset('app.js', JS, REVALIDATE)],
@@ -21,6 +22,7 @@ const STATIC = new Map([
   ['/dmsans.woff2', asset('dmsans.woff2', 'font/woff2', YEAR)], // self-hosted: no third-party font requests
   ['/manifest.webmanifest', asset('manifest.webmanifest', 'application/manifest+json', DAY)],
   ['/og.png', asset('og.png', 'image/png', DAY)],
+  ['/og-deal.png', asset('og-deal.png', 'image/png', DAY)],
   ['/icon-192.png', asset('icon-192.png', 'image/png', DAY)],
   ['/icon-512.png', asset('icon-512.png', 'image/png', DAY)],
   ['/apple-touch-icon.png', asset('apple-touch-icon.png', 'image/png', DAY)],

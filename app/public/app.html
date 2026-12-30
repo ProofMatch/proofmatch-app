@@ -3,60 +3,41 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#111113">
+<meta name="theme-color" content="#14213d">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<title>Ask for a locked payment · ProofMatch</title>
 <meta name="robots" content="noindex">
-<title>Get a payment locked · ProofMatch</title>
 <link rel="stylesheet" href="/site.css">
 </head>
-<body class="glow">
-<header class="wrap bar"><div class="in">
-  <a href="/" class="logo" aria-label="ProofMatch home"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><rect x="2" y="2" width="20" height="20" rx="5" fill="#f0f0f2"/><path d="M7 12.5l3.2 3.2L17 9" fill="none" stroke="#111113" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg><span><b>PROOF</b>MATCH</span></a>
-  <nav><a href="/#how">How it works</a></nav>
-</div></header>
-
-<main class="wrap narrow">
-<noscript><p class="lead">ProofMatch needs JavaScript to talk to your wallet.</p></noscript>
-<form id="ask" class="card" novalidate hidden>
-  <h1 class="h">Get your pay locked before you start</h1>
-  <p class="p" style="margin-bottom:1.6em">You get a link. Your client locks the money in it. When it turns green, start work.</p>
-  <div class="field">
-    <label for="note">What’s the job?</label>
-    <input id="note" maxlength="60" autocomplete="off" placeholder="Logo design for Dana" aria-describedby="note-hint status">
-    <p class="hint" id="note-hint">Public, and it can’t be deleted. Leave out anything private.</p>
-  </div>
-  <div class="field">
-    <label for="amount">How much? (test XLM)</label>
-    <input id="amount" inputmode="decimal" autocomplete="off" value="500" aria-describedby="status">
-  </div>
-  <fieldset class="field chips-set">
-    <legend>If your client goes quiet, I can collect after</legend>
-    <div class="chips">
-      <label><input type="radio" name="period" value="120"><span>2 minutes, to try it</span></label>
+<body>
+<p class="test">Test money only. Nothing here has real value.</p>
+<header class="bar"><a href="/" class="logo" aria-label="ProofMatch home"><svg viewBox="0 0 28 20" width="28" height="20" aria-hidden="true" fill="currentColor"><rect x="0" y="6" width="22" height="8" rx="1.5"/><rect x="9" y="2" width="4" height="16" rx="2"/><path d="M23.500 1H28v18h-4.500z"/></svg>ProofMatch</a><nav><a href="/#how">How it works</a></nav></header>
+<main class="col">
+<noscript><p>ProofMatch needs JavaScript to talk to your wallet.</p></noscript>
+<form id="ask" class="slip" novalidate hidden>
+  <h1 class="mid">Ask for a locked payment</h1>
+  <div class="field"><label for="amount">How much?</label>
+    <div class="money"><input class="in" id="amount" inputmode="decimal" autocomplete="off" placeholder="0" aria-describedby="amount-err"><span>XLM</span></div>
+    <p class="err-text" id="amount-err"></p></div>
+  <div class="field"><label for="note">What’s the job?</label>
+    <input class="in" id="note" maxlength="60" autocomplete="off" placeholder="Logo design for Dana" aria-describedby="note-err note-hint">
+    <p class="err-text" id="note-err"></p><p class="hint" id="note-hint">Anyone can see this, and it can’t be deleted.</p></div>
+  <fieldset class="field"><legend>If they go quiet, I can collect it after</legend>
+    <div class="picks">
+      <label><input type="radio" name="period" value="120"><span>2 min</span></label>
       <label><input type="radio" name="period" value="259200"><span>3 days</span></label>
       <label><input type="radio" name="period" value="604800" checked><span>7 days</span></label>
-      <label><input type="radio" name="period" value="1209600"><span>14 days</span></label>
       <label><input type="radio" name="period" value="2592000"><span>30 days</span></label>
     </div>
-    <p class="hint">Counted from when they lock it. They can pay sooner, or object before then.</p>
-  </fieldset>
-  <button class="share" id="go">Get my link</button>
+    <p class="hint">The clock starts when they lock the money. 2 min is for a test run.</p></fieldset>
+  <p class="acts"><button class="btn" id="go">Get my link</button></p>
+  <p class="hint">Next, you choose the wallet you want to be paid in.</p>
 </form>
 <!--wallets-->
-<section id="done" class="card" tabindex="-1" hidden>
-  <p class="ok-tag">Your link is ready</p>
-  <h1 class="card-t" id="done-title" style="font-size:1.6em"></h1>
-  <p class="p">Send it to your client. Don’t start work until it turns green.</p>
-  <p class="linkbox"><a id="done-link"></a></p>
-  <p class="actions"><button class="share" id="share" type="button"></button><a class="quiet" id="open">Open it and watch</a><button class="quiet" id="again" type="button">Make another</button></p>
-</section>
-<section id="history" style="margin-top:2.5em" hidden>
-  <h2 class="card-t">Your links</h2>
-  <ul class="list" id="links"></ul>
-  <p class="hint">This list is saved only in this browser. <button class="quiet" id="forget" type="button" style="margin-left:.5em">Clear list</button></p>
-</section>
+<section id="history" hidden><h2>Your links</h2><ul class="list" id="links" style="margin-top:.75rem"></ul>
+  <p class="hint">Saved only in this browser. <button class="link" id="forget" type="button">Clear list</button></p></section>
 </main>
 <script type="module" src="/app.js"></script>
 </body>

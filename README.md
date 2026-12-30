@@ -42,7 +42,8 @@ After editing `web/`, `app/amount.js` or `app/view.js`, run `npm run bundle` and
 | The money is there and the client can't take it back | The contract. It has no function that lets them, no owner and no upgrade |
 | It can only go to the worker, or back if the worker chooses | The contract. The worker's address is part of the terms |
 | These are the terms that were agreed | The link carries them, and the contract stores money under their hash. A changed link finds nothing |
+| It is locked for *you* | The page fills with green only when a wallet you used in this browser is the one being paid. A lookalike link stays grey |
 | The page tells the truth | **Trust in this site.** Anyone can check the contract directly |
-| The worker will be paid | **Not guaranteed.** If the client objects before the deadline, the money is frozen until one side gives way. There is no judge |
+| The worker will be paid | **Not guaranteed.** If the client freezes it before the deadline, it stays there until one side gives way. There is no judge |
 
 How it fits together: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Deploying: [docs/DEPLOY.md](docs/DEPLOY.md).

@@ -29,7 +29,7 @@ test('the contract gets the terms with sorted keys and exact values', () => {
 
 test('jobs: plain words only, never empty', () => {
   assert.equal(cleanNote('  Logo   for Dana '), 'Logo for Dana');
-  for (const bad of ['', '   ', undefined, 5, 'see evil.com', 'http://x', '<b>', 'a\u202Eb', 'x'.repeat(61)]) assert.equal(cleanNote(bad), null, String(bad));
+  for (const bad of ['', '   ', undefined, 5, 'see evil.com', 'http://x', '<b>', 'a\u202Eb', 'a\u200Bb', 'a\nb\u0007', '💸', 'x@y', 'x'.repeat(61)]) assert.equal(cleanNote(bad), null, String(bad));
 });
 
 test('amounts: exact, and never guessed', () => {

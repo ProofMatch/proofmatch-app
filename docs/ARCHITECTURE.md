@@ -17,7 +17,7 @@ sequenceDiagram
     K->>C: release
   else client goes quiet until the deadline
     W->>C: collect (anyone may)
-  else client objects before the deadline
+  else client freezes it before the deadline
     K->>C: object: frozen until the client releases or the worker gives back
   end
 ```
@@ -28,14 +28,15 @@ sequenceDiagram
 - **The worker makes the link.** Their own wallet puts their address in it, so nobody copies an address by hand and the client can't fill in a different one unnoticed.
 - **The clock starts when the money is locked**, so a client who takes a week to lock still gets the full period.
 - **The server cannot move money.** It builds transactions, wallets sign them, and it relays only calls to its own contract.
-- **"Try to cheat" is real.** It sends `give_back`, which only the worker may authorise, signed by someone else. Stellar runs it and records the failure.
-- **Silence pays, objection freezes.** Paying on silence protects the worker from a client who vanishes. Freezing protects the client from bad work. Neither side can profit from a freeze, but either can use it as pressure.
+- **"Try to take it" is real.** It sends `give_back`, which only the worker may authorise, signed by someone else. Stellar runs it and records the failure.
+- **Silence pays, freezing holds.** (The contract calls a freeze `object`.) Paying on silence protects the worker from a client who vanishes. Freezing protects the client from bad work. Neither side can profit from a freeze, but either can use it as pressure.
+- **Green is earned.** The page only fills with green when it has heard from Stellar in the last 45 seconds and the payment is to your own wallet. After the deadline it says "ready" only if it has checked since the deadline.
 - **Nothing runs by itself.** At the deadline somebody has to press the button. Anyone can, and the money can only go to the worker.
 
 ## Known limits
 
 - A frozen deal can stay frozen for good. There is no split and no arbiter.
-- Losing a wallet key can strand the money: the worker's key is needed to give back, the client's to release after an objection.
+- Losing a wallet key can strand the money: the worker's key is needed to give back, the client's to release after a freeze.
 - Everything is public: amount, job and both wallets.
 - Test XLM only. Real use needs a stable currency, an audit and legal advice on holding funds.
 - Rate limits are in memory, per server instance.

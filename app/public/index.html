@@ -3,78 +3,53 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#111113">
+<meta name="theme-color" content="#14213d">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="ProofMatch">
-<meta name="apple-mobile-web-app-status-bar-style" content="black">
 <title>ProofMatch: get your pay locked before you start work</title>
 <meta name="description" content="Send your client a link. When it turns green, the money is locked for you and they can’t take it back.">
 <meta property="og:title" content="ProofMatch: get your pay locked before you start work">
-<meta property="og:image" content="https://proofmatch-app.vercel.app/og.png"><meta name="twitter:card" content="summary_large_image">
 <meta property="og:description" content="Send your client a link. When it turns green, the money is locked for you and they can’t take it back.">
+<meta property="og:image" content="https://proofmatch-app.vercel.app/og.png"><meta name="twitter:card" content="summary_large_image">
 <link rel="stylesheet" href="/site.css">
 </head>
 <body>
-
-<header class="wrap" style="padding-top:20px;padding-bottom:20px">
-  <div class="in" style="display:flex;align-items:center;justify-content:space-between">
-    <a href="/" aria-label="ProofMatch home" style="display:flex;align-items:center;gap:8px;text-decoration:none">
-      <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><rect x="2" y="2" width="20" height="20" rx="5" fill="#f0f0f2"/><path d="M7 12.5l3.2 3.2L17 9" fill="none" stroke="#111113" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
-      <span style="font-size:22px;letter-spacing:-.8px;line-height:1"><b style="font-weight:700">PROOF</b><span style="font-weight:300">MATCH</span></span>
-    </a>
-    <nav style="display:flex;gap:1.25em;font-size:.95em;color:var(--dim)">
-      <a href="#how" class="wide" style="text-decoration:none">How it works</a>
-      <a href="/app" style="text-decoration:none">Open app</a>
-    </nav>
-  </div>
-</header>
-
+<p class="test">Test money only. Nothing here has real value.</p>
+<header class="bar"><a href="/" class="logo" aria-label="ProofMatch home"><svg viewBox="0 0 28 20" width="28" height="20" aria-hidden="true" fill="currentColor"><rect x="0" y="6" width="22" height="8" rx="1.5"/><rect x="9" y="2" width="4" height="16" rx="2"/><path d="M23.500 1H28v18h-4.500z"/></svg>ProofMatch</a><nav><a href="#how">How it works</a></nav></header>
 <main>
-<section class="wrap center" style="background:radial-gradient(ellipse 80% 60% at 50% 40%,#12291c 0%,#111113 70%);padding-top:56px;padding-bottom:64px">
-  <div class="in">
-    <h1 class="h" style="max-width:12em;margin:0 auto 20px">Start work when the money can’t leave.</h1>
-    <p class="lead" style="max-width:29em;margin:0 auto 2em;font-size:1.05em">Send your client a link. They lock your pay in it. When it turns green, they can’t take it back, and neither can we.</p>
-    <a href="/app" class="btn"><span class="btn-label"><span>Get my pay locked</span><span aria-hidden="true">Get my pay locked</span></span><span class="btn-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M13 6l6 6-6 6"/></svg><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span></a>
-    <p class="muted" style="margin-top:1em;font-size:.9em">Free, with test money. No wallet? Use a test one.</p>
-    <figure class="card example" style="max-width:28em;margin:3em auto 0;text-align:left">
-      <figcaption class="muted" style="font-size:.85em;margin-bottom:1em">Example of what you see</figcaption>
-      <p class="ok-tag" style="margin-bottom:.6em">✓ Locked</p>
-      <p style="font-size:1.6em;font-weight:500;line-height:1.15;letter-spacing:-.5px">500 XLM is locked for you</p>
-      <p class="p" style="margin-top:.8em">The client can’t take it back. From Friday you can collect it, unless the client objects before then.</p>
-    </figure>
+<section class="hero">
+  <div class="hero-text">
+    <h1 class="big">Get your pay locked before you start.</h1>
+    <p>Send your client a link. They lock your pay in it. When it turns green, they can’t take it back, and neither can we.</p>
+    <p><a class="btn" href="/app" id="cta">Ask for a locked payment</a></p>
   </div>
+  <article class="slip" id="try" aria-label="Try it: a pretend payment">
+    <p class="hint">Try it here. This one is pretend.</p>
+    <p class="state" id="try-state">Not locked yet</p>
+    <p class="sum"><span class="amt">500 <small>XLM</small></span> for a logo design</p>
+    <div class="bolt" aria-hidden="true"><i class="rod"></i><i class="rail a"></i><i class="rail keep"></i></div>
+    <p id="try-text" role="status">You’re the client. Go on, lock it.</p>
+    <p class="acts"><button type="button" class="btn" id="try-go" disabled>Lock 500 XLM</button><button type="button" class="link" id="try-reset" hidden>Start over</button></p>
+  </article>
 </section>
-<section id="how" class="wrap" style="background:var(--bg2);padding-top:80px;padding-bottom:80px"><div class="in">
-  <h2 class="h center" style="max-width:12em;margin:0 auto">One link. Three moments.</h2>
-  <div class="grid g3" style="margin-top:3em">
-    <div class="card"><div class="card-t">You ask</div><p class="p">Name the job and the price. You get a link to send.</p></div>
-    <div class="card"><div class="card-t">They lock</div><p class="p">Your client locks the money. The same link turns green while you watch.</p></div>
-    <div class="card"><div class="card-t">You’re paid</div><p class="p">They pay when they’re happy. If they go quiet, the payment opens at the deadline and anyone can send it to you.</p></div>
-  </div></div></section>
-<section class="wrap" style="background:var(--bg);padding-top:80px;padding-bottom:80px"><div class="in">
-  <h2 class="h center" style="max-width:13em;margin:0 auto">Don’t trust us. Try to cheat.</h2>
-  <p class="lead center" style="max-width:30em;margin:1em auto 0;font-size:1.05em">Every locked payment has a button that tries to pull the money back out. It sends a real attempt to Stellar, and you watch it get refused.</p>
-  <div class="grid g2" style="margin-top:3em">
-    <div class="card"><div class="card-t" style="color:var(--ok)">What’s guaranteed</div><p class="p">The money can only go to you, or back to the client if you choose to return it. The contract has no owner, no fee and can’t be changed.</p></div>
-    <div class="card"><div class="card-t">What isn’t</div><p class="p">There’s no judge. If your client objects before the deadline, the money is frozen until they pay or you give it back. It hasn’t been audited, so it runs on test money only.</p></div>
-  </div></div></section>
-<section class="wrap center" style="background:radial-gradient(ellipse 70% 55% at 50% 40%,#12291c 0%,transparent 70%),#111113;padding-top:80px;padding-bottom:80px">
-  <h2 class="h">See it turn green.</h2>
-  <p class="lead" style="max-width:28em;margin:1em auto 1.75em;font-size:1.05em">Play both sides yourself in about two minutes. No email, no password.</p>
-  <a href="/app" class="btn"><span class="btn-label"><span>Get my pay locked</span><span aria-hidden="true">Get my pay locked</span></span><span class="btn-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M13 6l6 6-6 6"/></svg><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span></a>
-</section>
+<section class="band" id="how"><div>
+  <h2 class="mid">Once it’s locked, there are three ways it can end.</h2>
+  <div class="ends">
+    <div><h3>They’re happy</h3><p>They press pay, and you have it in seconds.</p></div>
+    <div><h3>They go quiet</h3><p>You set a waiting time when you make the link. When it runs out, you collect the money yourself.</p></div>
+    <div><h3>They’re not happy</h3><p>They can freeze it before that time runs out. Then nobody gets it until they pay you or you give it back. There’s no judge, so if neither of you gives way, it stays locked for good.</p></div>
+  </div>
+</div></section>
+<section class="band ink"><div>
+  <h2 class="mid">Don’t take our word for it.</h2>
+  <div class="facts">
+    <p>On 29 December 2026 we locked 500 XLM and then tried to take it back as the client. Stellar, the public payment network this runs on, refused. Anyone can look it up: <a href="https://stellar.expert/explorer/testnet/tx/26ee6e7b80329fb1a41bfb96890762bf86222b9dec4941fa736dff9a6d6cbf48">see the refusal</a>. Your client can try the same on theirs.</p>
+    <ul><li>XLM is Stellar’s own currency.</li><li>The money sits in a contract with no owner and no fee.</li><li>It can only go to you, or back to the client if you choose.</li><li>It hasn’t been audited, so for now it runs on test money.</li></ul>
+  </div>
+</div></section>
 </main>
-
-<footer class="wrap" style="background:var(--bg2);padding-top:40px;padding-bottom:40px;border-top:1px solid var(--line)">
-  <div class="in" style="display:flex;flex-wrap:wrap;gap:1em 2em;justify-content:space-between;font-size:.85em;color:var(--faint)">
-    <span><b style="font-weight:700;color:var(--fg)">PROOF</b><span style="font-weight:300;color:var(--fg)">MATCH</span> · Testnet demo · Not audited · MIT</span>
-    <span style="display:flex;gap:1.25em"><a href="https://github.com/ProofMatch">GitHub</a><a href="https://github.com/ProofMatch/proofmatch-app/security/advisories/new">Report a vulnerability</a></span>
-  </div>
-</footer>
-
+<footer><span>ProofMatch</span><a href="https://github.com/ProofMatch">Source code</a><a href="https://github.com/ProofMatch/proofmatch-app/security/advisories/new">Report a security problem</a></footer>
+<script type="module" src="/home.js"></script>
 </body>
 </html>
