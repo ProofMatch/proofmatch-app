@@ -5,5 +5,5 @@ cd "$(dirname "$0")/.."
 B="npx esbuild --bundle --minify --format=esm --target=es2022 --log-level=warning"
 $B web/app.js --external:/testwallet.js --outfile=app/public/app.js
 $B web/testwallet.js --define:global=globalThis --outfile=app/public/testwallet.js
-$B web/deal.js --external:/testwallet.js --outfile=app/public/deal.js
+$B web/job.js --external:/testwallet.js --outfile=app/public/job.js
 $B web/home.js --outfile=app/public/home.js

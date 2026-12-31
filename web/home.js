@@ -1,21 +1,21 @@
-// The landing page's slip: lock it, then try to steal it. Runs on the page only; real ones run on Stellar.
-const $ = (id) => document.getElementById(id), body = document.body, bolt = document.querySelector('#try .bolt');
-const STEPS = {
-  open: ['Not locked yet', 'You’re the client. Go on, lock it.', 'Lock 500 XLM'],
-  shut: ['Locked', 'The page went green: the worker can start. Now try to get your money back.', 'Take it back'],
-  held: ['Still locked', 'Refused, and on a real one Stellar refuses too. Only the worker can send it back.', 'Try again'],
-};
-let step = 'open', tries = 0;
-function show(next) {
-  step = next; const [state, text, label] = STEPS[step];
-  $('try-state').textContent = state; $('try-text').textContent = text; $('try-go').textContent = label; $('try-reset').hidden = step === 'open';
-  bolt.classList.toggle('shut', step !== 'open'); body.className = step === 'open' ? '' : 'locked yours';
+// The landing page's slip: play a five-step job. Runs on the page only; real ones run on Stellar.
+const $ = (id) => document.getElementById(id), N = 5, body = document.body;
+let on, done, handed, stopped;
+const press = (id, text) => { $(id).hidden = !text; if (text) $(id).textContent = text; };
+function show(big, what, text, go, stop) {
+  $('try-big').textContent = big; $('try-what').textContent = what; $('try-text').textContent = text; press('try-go', go); press('try-stop', stop); $('try-reset').hidden = !on;
+  $('try-track').replaceChildren(...Array.from({ length: N }, (_, i) => Object.assign(document.createElement('i'), { className: i < done ? 'settled' : handed && i === done ? 'handed' : on && i === done + (handed ? 1 : 0) && (!stopped || handed) ? 'funded' : 'later' })));
+  body.className = stopped || (on && done === N) ? (stopped ? 'halt' : 'go') : on ? 'go' : '';
 }
-$('try-go').onclick = () => {
-  if (step === 'open') return show('shut');
-  const mine = ++tries; bolt.classList.remove('rattle'); void bolt.offsetWidth; bolt.classList.add('rattle');
-  $('try-go').disabled = true; $('try-text').textContent = 'Pulling…';
-  setTimeout(() => { if (mine !== tries) return; bolt.classList.remove('rattle'); $('try-go').disabled = false; show('held'); $('try-go').focus({ preventScroll: true }); }, 1500);
-};
-$('try-reset').onclick = () => { tries++; bolt.classList.remove('rattle'); $('try-go').disabled = false; show('open'); $('try-go').focus({ preventScroll: true }); };
-$('try-go').disabled = false;
+function draw() {
+  if (!on) return show('Not yet.', 'Nothing is funded.', 'You’re the client. Start the job with one step.', 'Start with 100 XLM');
+  if (stopped) return show('Stop work.', 'The client has stopped.', `You paid for ${done} of ${N} steps, and no more will be funded. In a real job the worker also gets time to hand over the step that was already funded.`);
+  if (done === N) return show('Done.', 'Five steps, all paid.', 'One yes at the start, and nobody ever risked the whole job.');
+  if (handed) return show(done + 2 > N ? 'Wait.' : 'Work.', done + 2 > N ? `Step ${N} is with the client.` : `Step ${done + 2} of ${N} is funded.`, `The worker handed over step ${done + 1}${done + 2 > N ? '' : `, so step ${done + 2} funded itself`}. You’re the client: happy?`, `Approve step ${done + 1}`, 'Stop the job');
+  show('Work.', `Step ${done + 1} of ${N} is funded.`, 'The worker sees this green page and starts. Now be the worker.', `Hand over step ${done + 1}`);
+}
+$('try-go').onclick = () => { if (!on) on = true; else if (handed) { handed = false; done++; } else handed = true; draw(); };
+$('try-stop').onclick = () => { handed = false; done++; stopped = true; draw(); $('try-reset').focus({ preventScroll: true }); };
+const reset = () => { on = handed = stopped = false; done = 0; draw(); };
+$('try-reset').onclick = () => { reset(); $('try-go').focus({ preventScroll: true }); };
+reset(); $('try-go').disabled = $('try-stop').disabled = false;

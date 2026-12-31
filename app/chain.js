@@ -5,17 +5,18 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const MAX_FEE = 20_000_000n; // 2 XLM. The node names the fee; a wrong or hostile one must not be able to name any fee
 const SIGN_S = 300; // time to read and approve in a wallet
 const NOBODY = StrKey.encodeEd25519PublicKey(Buffer.alloc(32)); // reads need a source account, not a real one
-const STATUS = { 1: 'locked', 2: 'objected', 3: 'paid', 4: 'returned' };
+const STAGE = { 1: 'working', 2: 'review', 3: 'disputed' }, FLOW = { 1: 'going', 2: 'paused', 3: 'stopped', 4: 'over' };
 // Contract errors from 101 are ours. 10 is the token's: not enough balance.
-const REASONS = { 10: 'not_enough', 101: 'bad_terms', 102: 'already_locked', 103: 'not_locked', 104: 'finished', 105: 'already_objected', 106: 'too_late', 107: 'too_early' };
-export const ACTIONS = { lock: 'lock', release: 'release', object: 'object', collect: 'collect', give_back: 'give_back', cheat: 'give_back' };
+const REASONS = { 10: 'not_enough', 101: 'bad_terms', 102: 'already_started', 103: 'not_started', 104: 'finished', 105: 'not_funded', 106: 'in_review', 107: 'not_in_review', 108: 'too_late', 109: 'too_early', 110: 'already_stopped', 111: 'already_going' };
+export const ACTIONS = new Set(['start', 'deliver', 'approve', 'object', 'stop', 'resume', 'give_back', 'settle', 'claim']);
+export const NAMED = new Set(['approve', 'object']); // the step is part of what the client signs
 
 const coded = (code, message = code) => Object.assign(new Error(message), { code });
 
 // #[contracttype] struct -> ScMap with symbol keys in sorted order.
 export const termsScVal = (t) => xdr.ScVal.scvMap(Object.entries({
   amount: nativeToScVal(t.amount, { type: 'i128' }), note: xdr.ScVal.scvString(t.note), period: nativeToScVal(BigInt(t.period), { type: 'u64' }),
-  salt: xdr.ScVal.scvBytes(t.salt), worker: new Address(t.worker).toScVal(),
+  salt: xdr.ScVal.scvBytes(t.salt), steps: nativeToScVal(t.steps, { type: 'u32' }), worker: new Address(t.worker).toScVal(),
 }).map(([k, val]) => new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol(k), val })));
 
 export function makeChain({ contractId, rpcUrl = 'https://soroban-testnet.stellar.org', server = new rpc.Server(rpcUrl), pollMs = 1000, callMs = 10_000, waitMs = 40_000 }) {
@@ -33,7 +34,7 @@ export function makeChain({ contractId, rpcUrl = 'https://soroban-testnet.stella
       if (reason || !again) throw coded(reason, `simulate: ${String(sim.error).slice(0, 200)}`); // no reason: the node had trouble, so ask once more
     }
   }
-  const read = async (method, ...args) => scValToNative((await simulate(build(new Account(NOBODY, '0'), method, args))).result.retval);
+  const read = async (method, ...args) => { const sim = await simulate(build(new Account(NOBODY, '0'), method, args)); return { value: scValToNative(sim.result.retval), ledger: Number(sim.latestLedger) }; };
 
   // Our own lookup: the SDK's getAccount reports a dropped connection as "Account not found".
   async function sequences(...ids) {
@@ -44,22 +45,22 @@ export function makeChain({ contractId, rpcUrl = 'https://soroban-testnet.stella
   }
 
   return {
-    token: () => read('token'),
+    token: async () => (await read('token')).value,
     exists: async (account) => (await sequences(account))[0] !== null,
 
-    /** null, or { client, due, status } */
+    /** What the contract says, and at which ledger: { job: null | {...}, ledger }. Amounts are strings, because JSON has no BigInt. */
     async get(terms) {
-      const d = await read('get', termsScVal(terms));
-      return d && { client: d.client, due: Number(d.due), status: STATUS[d.status] };
+      const { value: j, ledger } = await read('get', termsScVal(terms));
+      return { ledger, job: j && { client: j.client, stage: STAGE[j.stage], flow: FLOW[j.flow], by: Number(j.by), funded: j.funded, done: j.done, earned: String(j.earned), owedWorker: String(j.owed_worker), owedClient: String(j.owed_client) } };
     },
 
     /** An unsigned transaction for `account` to sign. */
-    async prepare(action, account, terms) {
+    async prepare(action, account, terms, step) {
       const [seq, worker] = await sequences(account, terms.worker);
       if (seq === null) throw coded('account_missing');
-      if (worker === null && action === 'lock') throw coded('worker_missing'); // the money could not be paid out
-      const args = [...(action === 'lock' ? [new Address(account).toScVal()] : []), termsScVal(terms)];
-      const tx = build(new Account(account, seq), ACTIONS[action], args);
+      if (worker === null && action === 'start') throw coded('worker_missing'); // the money could not be paid out
+      const args = [...(action === 'start' ? [new Address(account).toScVal()] : []), termsScVal(terms), ...(NAMED.has(action) ? [nativeToScVal(step, { type: 'u32' })] : [])];
+      const tx = build(new Account(account, seq), action, args);
       const ready = rpc.assembleTransaction(tx, await simulate(tx)).build();
       if (BigInt(ready.fee) > MAX_FEE) throw new Error(`fee too high: ${ready.fee}`);
       return ready.toXDR();

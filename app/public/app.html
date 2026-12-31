@@ -7,7 +7,7 @@
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-<title>Ask for a locked payment · ProofMatch</title>
+<title>Set up a job · ProofMatch</title>
 <meta name="robots" content="noindex">
 <link rel="stylesheet" href="/site.css">
 </head>
@@ -17,21 +17,24 @@
 <main class="col">
 <noscript><p>ProofMatch needs JavaScript to talk to your wallet.</p></noscript>
 <form id="ask" class="slip" novalidate hidden>
-  <h1 class="mid">Ask for a locked payment</h1>
-  <div class="field"><label for="amount">How much?</label>
-    <div class="money"><input class="in" id="amount" inputmode="decimal" autocomplete="off" placeholder="0" aria-describedby="amount-err"><span>XLM</span></div>
-    <p class="err-text" id="amount-err"></p></div>
+  <h1 class="mid">Set up a job</h1>
+  <div class="field"><label for="amount">How much for one step?</label>
+    <div class="money"><input class="in" id="amount" inputmode="decimal" autocomplete="off" placeholder="0" aria-describedby="amount-err amount-hint"><span>XLM</span></div>
+    <p class="err-text" id="amount-err"></p><p class="hint" id="amount-hint">About a day or a week of work. Small steps are what keep both of you safe.</p></div>
+  <div class="field"><label for="steps">How many steps?</label>
+    <input class="in" id="steps" type="number" inputmode="numeric" min="1" max="50" value="5" autocomplete="off" aria-describedby="steps-err sum">
+    <p class="err-text" id="steps-err"></p><p class="hint" id="sum" role="status"></p></div>
   <div class="field"><label for="note">What’s the job?</label>
-    <input class="in" id="note" maxlength="60" autocomplete="off" placeholder="Logo design for Dana" aria-describedby="note-err note-hint">
+    <input class="in" id="note" maxlength="60" autocomplete="off" placeholder="Website for Dana" aria-describedby="note-err note-hint">
     <p class="err-text" id="note-err"></p><p class="hint" id="note-hint">Anyone can see this, and it can’t be deleted.</p></div>
-  <fieldset class="field"><legend>If they go quiet, I can collect it after</legend>
+  <fieldset class="field"><legend>Time to answer</legend>
     <div class="picks">
       <label><input type="radio" name="period" value="120"><span>2 min</span></label>
-      <label><input type="radio" name="period" value="259200"><span>3 days</span></label>
-      <label><input type="radio" name="period" value="604800" checked><span>7 days</span></label>
-      <label><input type="radio" name="period" value="2592000"><span>30 days</span></label>
+      <label><input type="radio" name="period" value="86400"><span>1 day</span></label>
+      <label><input type="radio" name="period" value="259200" checked><span>3 days</span></label>
+      <label><input type="radio" name="period" value="604800"><span>7 days</span></label>
     </div>
-    <p class="hint">The clock starts when they lock the money. 2 min is for a test run.</p></fieldset>
+    <p class="hint">If your client says nothing for this long after you hand over a step, you’re paid for it. 2 min is for a test run.</p></fieldset>
   <p class="acts"><button class="btn" id="go">Get my link</button></p>
   <p class="hint">Next, you choose the wallet you want to be paid in.</p>
 </form>

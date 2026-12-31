@@ -7,10 +7,10 @@
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-<title>ProofMatch: get your pay locked before you start work</title>
-<meta name="description" content="Send your client a link. When it turns green, the money is locked for you and they can’t take it back.">
-<meta property="og:title" content="ProofMatch: get your pay locked before you start work">
-<meta property="og:description" content="Send your client a link. When it turns green, the money is locked for you and they can’t take it back.">
+<title>ProofMatch: never work an unpaid week</title>
+<meta name="description" content="Split a job into small steps. Your client says yes once, and each step is funded before you start it.">
+<meta property="og:title" content="ProofMatch: never work an unpaid week">
+<meta property="og:description" content="Split a job into small steps. Your client says yes once, and each step is funded before you start it.">
 <meta property="og:image" content="https://proofmatch-app.vercel.app/og.png"><meta name="twitter:card" content="summary_large_image">
 <link rel="stylesheet" href="/site.css">
 </head>
@@ -20,32 +20,32 @@
 <main>
 <section class="hero">
   <div class="hero-text">
-    <h1 class="big">Get your pay locked before you start.</h1>
-    <p>Send your client a link. They lock your pay in it. When it turns green, they can’t take it back, and neither can we.</p>
-    <p><a class="btn" href="/app" id="cta">Ask for a locked payment</a></p>
+    <h1 class="big">Never work an unpaid week.</h1>
+    <p>Split a job into small steps. Your client says yes once, and each step is funded before you start it. Green means work. If the money stops, so do you.</p>
+    <p><a class="btn" href="/app" id="cta">Set up a job</a></p>
   </div>
-  <article class="slip" id="try" aria-label="Try it: a pretend payment">
+  <article class="slip" id="try" aria-label="Try it: a pretend job">
     <p class="hint">Try it here. This one is pretend.</p>
-    <p class="state" id="try-state">Not locked yet</p>
-    <p class="sum"><span class="amt">500 <small>XLM</small></span> for a logo design</p>
-    <div class="bolt" aria-hidden="true"><i class="rod"></i><i class="rail a"></i><i class="rail keep"></i></div>
-    <p id="try-text" role="status">You’re the client. Go on, lock it.</p>
-    <p class="acts"><button type="button" class="btn" id="try-go" disabled>Lock 500 XLM</button><button type="button" class="link" id="try-reset" hidden>Start over</button></p>
+    <p class="sum"><span class="amt s" id="try-big">Not yet.</span> <span id="try-what">Nothing is funded.</span></p>
+    <div class="track" id="try-track" aria-hidden="true"><i class="later"></i><i class="later"></i><i class="later"></i><i class="later"></i><i class="later"></i></div>
+    <p class="says" id="try-text" role="status">You’re the client. Start the job with one step.</p>
+    <p class="acts"><button type="button" class="btn" id="try-go" disabled>Start with 100 XLM</button><button type="button" class="btn alt" id="try-stop" disabled hidden>Stop the job</button><button type="button" class="link" id="try-reset" hidden>Start over</button></p>
   </article>
 </section>
 <section class="band" id="how"><div>
-  <h2 class="mid">Once it’s locked, there are three ways it can end.</h2>
+  <h2 class="mid">Small enough that nobody needs a judge.</h2>
   <div class="ends">
-    <div><h3>They’re happy</h3><p>They press pay, and you have it in seconds.</p></div>
-    <div><h3>They go quiet</h3><p>You set a waiting time when you make the link. When it runs out, you collect the money yourself.</p></div>
-    <div><h3>They’re not happy</h3><p>They can freeze it before that time runs out. Then nobody gets it until they pay you or you give it back. There’s no judge, so if neither of you gives way, it stays locked for good.</p></div>
+    <div><h3>They’re happy</h3><p>They approve the step and you’re paid in seconds. The next one was funded the moment you handed this one over, so you never wait.</p></div>
+    <div><h3>They go quiet</h3><p>After the time you chose, the step is yours. But silence never buys more: nothing new is funded until they’re back.</p></div>
+    <div><h3>They want out</h3><p>They press stop. You get time to hand over the step that’s already funded, and your page tells you to stop there.</p></div>
+    <div><h3>They’re not happy</h3><p>They object, and you talk. If you can’t agree in time, that one step is split in half. Nothing stays stuck, and the rest of the job was never at risk.</p></div>
   </div>
 </div></section>
 <section class="band ink"><div>
-  <h2 class="mid">Don’t take our word for it.</h2>
+  <h2 class="mid">What’s the worst that can happen?</h2>
   <div class="facts">
-    <p>On 29 December 2026 we locked 500 XLM and then tried to take it back as the client. Stellar, the public payment network this runs on, refused. Anyone can look it up: <a href="https://stellar.expert/explorer/testnet/tx/26ee6e7b80329fb1a41bfb96890762bf86222b9dec4941fa736dff9a6d6cbf48">see the refusal</a>. Your client can try the same on theirs.</p>
-    <ul><li>XLM is Stellar’s own currency.</li><li>The money sits in a contract nobody owns, and it takes no cut.</li><li>It can only go to you, or back to the client if you choose.</li><li>It hasn’t been audited, so for now it runs on test money.</li></ul>
+    <p>Take a 1,000 XLM job in ten steps of 100. A worker who stops when the light goes out loses at most 100: half of the step handed over and half of the next. So does a client who objects in time. A client who never answers loses 200. Without steps, one of you risks all 1,000.</p>
+    <ul><li>For the client: try someone new for the price of one step.</li><li>Each step sits in a contract nobody owns, and it takes no cut.</li><li>It’s for work you can hand over in pieces. One big reveal at the end won’t fit.</li><li>XLM is Stellar’s own currency. This hasn’t been audited, so for now it runs on test money.</li></ul>
   </div>
 </div></section>
 </main>

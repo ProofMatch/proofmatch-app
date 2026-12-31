@@ -2,9 +2,9 @@
 import { readFileSync } from 'node:fs';
 import { StrKey } from '@stellar/stellar-sdk';
 import { parseAmount } from './amount.js';
-import { makeChain, ACTIONS } from './chain.js';
-import { cleanNote, decode, encode, MAX_PERIOD, MIN_PERIOD } from './terms.js';
-import { dealPage, messagePage, WALLETS } from './pages.js';
+import { makeChain, ACTIONS, NAMED } from './chain.js';
+import { cleanNote, decode, encode, MAX_PERIOD, MAX_STEPS, MIN_PERIOD } from './terms.js';
+import { jobPage, messagePage, WALLETS } from './pages.js';
 
 const file = (f) => readFileSync(new URL('public/' + f, import.meta.url));
 // Fixed allow-list of static files (no path joins, so no traversal). Icons + manifest make the site installable on phones.
@@ -18,7 +18,7 @@ const STATIC = new Map([
   ['/site.css', asset('site.css', 'text/css; charset=utf-8', REVALIDATE)],
   ['/app.js', asset('app.js', JS, REVALIDATE)],
   ['/testwallet.js', asset('testwallet.js', JS, REVALIDATE)],
-  ['/deal.js', asset('deal.js', JS, REVALIDATE)],
+  ['/job.js', asset('job.js', JS, REVALIDATE)],
   ['/dmsans.woff2', asset('dmsans.woff2', 'font/woff2', YEAR)], // self-hosted: no third-party font requests
   ['/manifest.webmanifest', asset('manifest.webmanifest', 'application/manifest+json', DAY)],
   ['/og.png', asset('og.png', 'image/png', DAY)],
@@ -50,7 +50,7 @@ export function createHandler({ contract, chain, origin, trustProxy = false, clo
       "connect-src 'self' https://friendbot.stellar.org", 'frame-src https://albedo.link', "form-action 'self'", "base-uri 'none'", "frame-ancestors 'none'",
     ].join('; '),
     'x-content-type-options': 'nosniff',
-    'referrer-policy': 'no-referrer', // deal links must not leak to the explorer or GitHub
+    'referrer-policy': 'no-referrer', // job links must not leak to the explorer or GitHub
     'permissions-policy': 'camera=(), microphone=(), geolocation=()',
   };
 
@@ -77,23 +77,22 @@ export function createHandler({ contract, chain, origin, trustProxy = false, clo
 
   const account = (a) => typeof a === 'string' && StrKey.isValidEd25519PublicKey(a);
   // Reasons a person can act on. Anything else is our problem: a bare 500, with the detail in the log.
-  const EXPLAINED = new Set(['account_missing', 'worker_missing', 'not_enough', 'bad_terms', 'already_locked', 'not_locked', 'finished', 'already_objected', 'too_late', 'too_early', 'not_ours', 'not_accepted', 'busy']);
+  const EXPLAINED = new Set(['account_missing', 'worker_missing', 'not_enough', 'bad_terms', 'already_started', 'not_started', 'finished', 'not_funded', 'in_review', 'not_in_review', 'too_late', 'too_early', 'already_stopped', 'already_going', 'not_ours', 'not_accepted', 'busy']);
   const POSTS = {
-    '/api/link': async ({ worker, amount, period, note }) => {
+    '/api/link': async ({ worker, amount, steps, period, note }) => {
       if (!account(worker)) return [400, { error: 'invalid_account' }];
       const a = typeof amount === 'string' && parseAmount(amount), n = cleanNote(note);
       if (!a) return [400, { error: 'invalid_amount' }];
       if (!n) return [400, { error: 'invalid_note' }];
+      if (!Number.isInteger(steps) || steps < 1 || steps > MAX_STEPS) return [400, { error: 'invalid_steps' }];
       if (!Number.isInteger(period) || period < MIN_PERIOD || period > MAX_PERIOD) return [400, { error: 'invalid_period' }];
       if (!(await chain.exists(worker))) return [409, { error: 'account_missing' }]; // it could not be paid
-      return [200, { url: `/p/${encode({ worker, amount: a, period, note: n })}` }];
+      return [200, { url: `/j/${encode({ worker, amount: a, steps, period, note: n })}` }];
     },
-    '/api/tx': async ({ action, account: who, code }) => {
+    '/api/tx': async ({ action, account: who, code, step }) => {
       const terms = typeof code === 'string' && decode(code);
-      if (!terms || !Object.hasOwn(ACTIONS, action) || !account(who)) return [400, { error: 'invalid_request' }];
-      // The one person for whom "cheat" would not be cheating.
-      if (action === 'cheat' && who === terms.worker) return [409, { error: 'worker_can' }];
-      return [200, { xdr: await chain.prepare(action, who, terms) }];
+      if (!terms || !ACTIONS.has(action) || !account(who) || (NAMED.has(action) && !(Number.isInteger(step) && step >= 1 && step <= terms.steps))) return [400, { error: 'invalid_request' }];
+      return [200, { xdr: await chain.prepare(action, who, terms, step) }];
     },
     '/api/submit': async ({ xdr }) => (typeof xdr === 'string' ? [200, await chain.submit(xdr)] : [400, { error: 'invalid_request' }]),
   };
@@ -123,20 +122,20 @@ export function createHandler({ contract, chain, origin, trustProxy = false, clo
         }
       }
 
-      const m = isGet && /^\/(p|api\/deal)\/([\w-]{70,400})$/.exec(pathname);
+      const m = isGet && /^\/(j|api\/job)\/([\w-]{70,400})$/.exec(pathname);
       if (m) {
         if (limited(clientIp(req), 'read', 240)) return wantsPage ? page(res, 429, 'Too many requests', 'This page tries again in 30 seconds.', { refresh: '30' }) : json(res, 429, { error: 'rate_limited' });
         const terms = decode(m[2]);
         if (!terms) return wantsPage ? page(res, 404, 'This link is broken', 'Part of it is missing or was changed. Ask for it again, and do not start work on it.') : json(res, 404, { error: 'not_found' });
-        const now = Math.floor(clock() / 1000), deal = await chain.get(terms); // stamped before asking: a slow answer is as old as its question
-        return wantsPage ? send(res, 200, HTML, dealPage({ code: m[2], terms, deal, now, contract, origin })) : json(res, 200, { deal, now });
+        const now = Math.floor(clock() / 1000), { job, ledger } = await chain.get(terms); // stamped before asking: a slow answer is as old as its question
+        return wantsPage ? send(res, 200, HTML, jobPage({ code: m[2], terms, job, ledger, now, contract, origin })) : json(res, 200, { job, ledger, now });
       }
-      if (wantsPage && pathname.startsWith('/v/')) return page(res, 410, 'Balance proofs have been retired', 'They showed that money existed, not that it was yours to count on. Ask for a locked payment instead.');
+      if (wantsPage && /^\/[vp]\//.test(pathname)) return page(res, 410, 'This kind of link has been retired', 'ProofMatch now works one paid step at a time. Ask for a new link.');
       return wantsPage ? page(res, 404, 'Page not found', 'Check the link and try again.') : json(res, 404, { error: 'not_found' });
     } catch (e) {
       console.error(`${req.method} ${pathname.slice(0, 16)} failed: ${e.message}`); // detail stays in the server log only
       if (res.headersSent) return res.end();
-      return wantsPage ? page(res, 503, 'We could not check this payment', 'The Stellar network did not answer, so we don’t know if the money is locked. This page tries again every 10 seconds. Do not start work until you see it.', { refresh: '10' }) : json(res, 500, { error: 'internal' });
+      return wantsPage ? page(res, 503, 'We could not check this job', 'The Stellar network did not answer, so we don’t know if the next step is funded. This page tries again every 10 seconds. Do not start work until you see it.', { refresh: '10' }) : json(res, 500, { error: 'internal' });
     }
   };
 }

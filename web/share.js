@@ -3,7 +3,7 @@ export function wireShare(button, getUrl) {
   const label = navigator.share ? 'Share link' : 'Copy link';
   button.textContent = label;
   button.onclick = async () => {
-    if (navigator.share) { try { return await navigator.share({ title: 'Lock my payment on ProofMatch', url: getUrl() }); } catch (e) { if (e.name === 'AbortError') return; } }
+    if (navigator.share) { try { return await navigator.share({ title: 'Start my job on ProofMatch', url: getUrl() }); } catch (e) { if (e.name === 'AbortError') return; } }
     copy(button, getUrl());
   };
 }

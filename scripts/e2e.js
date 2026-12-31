@@ -1,4 +1,4 @@
-// Live run: real browser, real Stellar testnet, no stubs. Two people: a worker on a phone, a client on a laptop.
+// Live run: real browser, real Stellar testnet, no stubs. Three jobs at once, each with a worker on a phone and a client on a laptop.
 // Needs PROOFMATCH_CONTRACT. BASE_URL=https://... tests a deployment instead.
 import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
@@ -12,7 +12,7 @@ if (!base) {
   const { handlerFromEnv } = await import('../app/handler.js');
   server = createServer(handlerFromEnv()).listen(process.env.PORT, '127.0.0.1');
 }
-const browser = await chromium.launch(process.env.CHANNEL ? { channel: process.env.CHANNEL } : {});
+const browser = await chromium.launch({ channel: process.env.CHANNEL, executablePath: process.env.BROWSER });
 let hiccups = 0; // server errors while Stellar is slow: the page must cope, and the steps below prove whether it did
 const problems = [], t0 = Date.now(), step = (s) => console.log(`${((Date.now() - t0) / 1000).toFixed(1).padStart(5)}s  ${s}`);
 const person = async (name, opts) => {
@@ -23,45 +23,47 @@ const person = async (name, opts) => {
 };
 const shot = async (p, name) => { if (SHOTS) await p.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: true }); };
 const testWallet = (p) => p.locator('[data-wallet=test]').click();
-const balance = async (a) => Number((await (await fetch(`https://horizon-testnet.stellar.org/accounts/${a}`)).json()).balances.find((b) => b.asset_type === 'native').balance);
+const balance = async (a, tries = 5) => { // a dropped connection here says nothing about the product
+  try { return Number((await (await fetch(`https://horizon-testnet.stellar.org/accounts/${a}`, { signal: AbortSignal.timeout(10_000) })).json()).balances.find((b) => b.asset_type === 'native').balance); } catch (e) { if (tries === 1) throw e; await new Promise((r) => setTimeout(r, 1500)); return balance(a, tries - 1); }
+};
 const phone = { viewport: { width: 375, height: 812 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, laptop = { viewport: { width: 1280, height: 800 } };
-async function ask(p, job, period) {
-  await p.goto(`${base}/app`); await p.fill('#note', job); await p.fill('#amount', '500'); if (period) await p.check(`[name=period][value="${period}"]`, { force: true });
-  await p.click('#go'); await testWallet(p); await p.waitForURL('**/p/*'); return new URL(p.url()).pathname;
+async function ask(p, job, steps, period) {
+  await p.goto(`${base}/app`); await p.fill('#note', job); await p.fill('#amount', '100'); await p.fill('#steps', String(steps)); await p.check(`[name=period][value="${period}"]`, { force: true });
+  await p.click('#go'); await testWallet(p); await p.waitForURL('**/j/*'); return new URL(p.url()).pathname;
 }
-const press = async (p, action) => { await p.click(`[data-act=${action}]`); await p.click('#sure-yes'); };
-async function lock(p, url) { await p.goto(base + url); await press(p, 'lock'); await testWallet(p); await p.locator('[data-act=release]:enabled, [data-act=collect]:enabled').first().waitFor(); }
+const press = async (p, action, sure = true) => { await p.locator(`[data-act=${action}]:enabled`).click({ timeout: 170_000 }); if (sure) await p.click('#sure-yes'); };
+const first = async (p, action, sure) => { await press(p, action, sure); await testWallet(p); }; // the first press on a page also picks the wallet
+const sees = (p, name) => p.getByRole('heading', { name }).waitFor({ timeout: 90_000 });
+const wallet = (p, who) => p.locator('#job').getAttribute(`data-${who}`);
 
-async function story() {
+async function happy() {
   const worker = await person('worker', phone), client = await person('client', laptop);
   await worker.goto(base); await shot(worker, 'landing-phone'); await client.goto(base); await shot(client, 'landing-laptop');
-  await worker.goto(`${base}/app`); await worker.locator('#ask').waitFor(); await shot(worker, 'ask-phone');
-  const url = await ask(worker, 'Logo for José, deal 42'); await worker.getByText('Don’t start work yet').waitFor(); await shot(worker, 'waiting-phone'); step('worker has a link');
-  await client.goto(base + url); await shot(client, 'waiting-laptop');
-  await lock(client, url); step('client locked 500 XLM');
-  await worker.locator('body.yours.locked').waitFor(); await worker.getByRole('heading', { name: '500 XLM is locked for you' }).waitFor(); await shot(worker, 'locked-phone'); await shot(client, 'locked-laptop'); step('the worker’s page turned green by itself');
-  await client.locator('#deal summary').click(); await client.click('[data-act=cheat]'); await client.getByText('Refused. The money didn’t move.').waitFor(); await shot(client, 'refused-laptop');
-  const hash = (await client.locator('#status a').getAttribute('href')).split('/').at(-1);
-  const tx = await (await fetch(`https://horizon-testnet.stellar.org/transactions/${hash}`)).json();
-  assert.equal(tx.successful, false); assert.ok(await client.locator('body.locked').count()); step(`cheating: refused on-chain, tx ${hash}`);
-  const who = await client.locator('#deal').getAttribute('data-worker'), before = await balance(who);
-  await press(client, 'release'); await client.locator('body.paid').waitFor(); await shot(client, 'paid-laptop');
-  assert.equal(await balance(who) - before, 500); step('client paid: the worker has exactly 500 XLM more');
+  const url = await ask(worker, 'Website for José, live', 2, 259_200); step('worker has a link');
+  await client.goto(base + url); await first(client, 'start'); await sees(client, 'Step 1 of 2'); step('client said yes once');
+  await sees(worker, 'Work. Step 1 of 2 is funded.'); await worker.locator('body.go').waitFor(); await shot(worker, 'work-phone'); step('the worker’s page turned green by itself');
+  const who = await wallet(client, 'worker'), before = await balance(who);
+  await first(worker, 'deliver', false); await sees(worker, 'Work. Step 2 of 2 is funded.'); step('step 1 handed over; step 2 funded itself with only the worker signing');
+  const afterFee = await balance(who); assert.ok(before - afterFee < 1);
+  await sees(client, 'Happy with step 1?'); await shot(client, 'approve-laptop'); await press(client, 'approve'); await sees(client, 'Step 2 of 2');
+  assert.equal(Math.round((await balance(who) - afterFee) * 1e7), 100 * 1e7); step('client approved: exactly 100 XLM arrived');
+  await press(worker, 'deliver', false); await sees(client, 'Happy with step 2?'); await press(client, 'approve'); await sees(client, 'Done. 200 XLM went to the worker.'); step('job finished');
 }
-async function silence() {
-  const worker = await person('worker2', phone), client = await person('client2', laptop), stranger = await person('stranger', laptop);
-  const url = await ask(worker, 'Client goes quiet', 120); await lock(client, url); const locked = Date.now();
-  await stranger.goto(base + url); await stranger.locator('[data-act=collect]').waitFor({ timeout: 170_000 }); await shot(stranger, 'ready-laptop');
-  assert.ok(Date.now() - locked > 100_000); step('deadline passed without a freeze');
-  await stranger.click('[data-act=collect]'); await testWallet(stranger); await stranger.locator('body.paid').waitFor(); step('a stranger triggered the payment to the worker');
+async function quiet() {
+  const worker = await person('worker2', phone), client = await person('client2', laptop);
+  const url = await ask(worker, 'Client goes quiet', 3, 120); await client.goto(base + url); await first(client, 'start'); await sees(client, 'Step 1 of 3'); await client.close();
+  await sees(worker, 'Work. Step 1 of 3'); await first(worker, 'deliver', false); await sees(worker, 'Work. Step 2 of 3'); const t = Date.now();
+  await press(worker, 'settle', false); assert.ok(Date.now() - t > 100_000); await worker.getByText('Step 3 isn’t funded yet').waitFor(); await shot(worker, 'quiet-phone'); step('silence paid step 1 and bought nothing more');
 }
-async function dispute() {
+async function argue() {
   const worker = await person('worker3', phone), client = await person('client3', laptop);
-  const url = await ask(worker, 'Client is unhappy'); await lock(client, url);
-  await press(client, 'object'); await client.locator('body.objected').waitFor(); await shot(client, 'frozen-laptop'); step('client froze it');
-  await worker.goto(base + url); await press(worker, 'give_back'); await testWallet(worker); await worker.locator('body.returned').waitFor(); step('worker gave it back');
+  const url = await ask(worker, 'Client is unhappy', 1, 120); await client.goto(base + url); await first(client, 'start'); await sees(client, 'Step 1 of 1');
+  await sees(worker, 'Work. Step 1 of 1'); await first(worker, 'deliver', false); await sees(client, 'Happy with step 1?'); await press(client, 'object'); await sees(client, 'Step 1 is on hold.');
+  await sees(worker, 'Stop work.'); await worker.locator('body.halt').waitFor(); await shot(worker, 'objection-phone'); step('objection: the worker’s page turned red');
+  const who = await wallet(client, 'worker'), before = await balance(who); await press(client, 'settle', false); await sees(client, 'Done. 50 XLM went to the worker.');
+  assert.equal(Math.round((await balance(who) - before) * 1e7), 50 * 1e7); step('nobody gave way: split, exactly 50 XLM each');
 }
-const out = await Promise.allSettled([story(), silence(), dispute()]);
+const out = await Promise.allSettled([happy(), quiet(), argue()]);
 for (const o of out) if (o.reason) problems.push(o.reason.message.split('\n').slice(0, 4).join(' '));
 if (hiccups) console.log(`Stellar did not answer ${hiccups} page requests`);
 if (problems.length) { console.error('FAIL', problems); process.exitCode = 1; } else step('PASS');
