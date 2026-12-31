@@ -7,7 +7,7 @@ cd "$(dirname "$0")/.."
 L=$(mktemp -d); names=(); pids=()
 run() { names+=("$1"); ( eval "$2" ) > "$L/$1" 2>&1 & pids+=($!); }
 run app       "npm test"
-for p in 0 1 2; do run "ui-$p" "PART=$p node scripts/ui.js"; done
+for p in 0 1 2 3; do run "ui-$p" "PART=$p node scripts/ui.js"; done
 run bundle    "cp -R app/public $L/before && ./scripts/build.sh && diff -r $L/before app/public"
 run audit     "npm audit --audit-level=high"
 [ "${1:-}" = live ] && run live "node scripts/e2e.js"

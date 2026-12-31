@@ -11,12 +11,13 @@ const MESSAGES = {
   invalid_amount: 'Enter an amount above 0, such as 1,500 or 0.5. Use a dot for decimals, up to 7 places.',
   invalid_note: 'Describe the job in up to 60 letters, numbers and basic punctuation. Links are not allowed.',
   not_enough: 'This wallet doesn’t have enough test XLM for that. Nothing moved.',
-  bad_terms: 'You can’t lock money for your own wallet. Use a different wallet as the client.',
+  invalid_steps: 'Choose between 1 and 50 steps.',
+  bad_terms: 'You can’t hire your own wallet. Use a different wallet as the client.',
   worker_missing: 'The worker’s wallet no longer exists on Stellar testnet, so it could not be paid. Ask them for a new link.',
-  already_locked: 'The money is already locked.', not_locked: 'The money is not locked yet.', finished: 'This payment is already finished.',
-  already_objected: 'The payment is frozen, so this is not possible now.', too_late: 'The deadline has passed, so it is too late to freeze it.', too_early: 'The deadline has not passed yet.',
+  already_started: 'This job has already started.', not_started: 'This job hasn’t started yet.', finished: 'There’s nothing left to do here. Reload to see how it stands.',
+  not_funded: 'The next step isn’t funded, so there’s nothing to hand over.', in_review: 'The last step is still waiting for an answer.', not_in_review: 'No step is waiting for an answer right now.',
+  too_late: 'The time for this has passed.', too_early: 'The time isn’t up yet.', already_stopped: 'The job is already stopped.', already_going: 'The job is already going.',
   not_accepted: 'Stellar did not accept the transaction. It may have waited too long for your signature. Try again.',
-  worker_can: 'This is the worker’s wallet, the one wallet that may send the money back. Try it with any other.',
 };
 export class Friendly extends Error {}
 export const explain = (e) => (e instanceof Friendly ? e.message : 'Something went wrong. Check your connection and try again.');
