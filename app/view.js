@@ -109,7 +109,7 @@ export function jobView({ terms, job, now, readAt = now, me = null, when }) {
     } else if (at === 'wrapup') {
       big = 'Stopped.'; what = passed ? `Step ${next} was never handed over.` : `The worker has ${timer} to hand over step ${next}.`;
       says = [passed ? `The ${step} is yours again.` : `If they don’t, by ${date}, you get the ${step} back. If they do, you can still approve it or object.`];
-      acts = (passed ? main('settle', `Get ${step} back`) : '') + (passed ? link : alt)('resume', 'Changed your mind? Carry on');
+      acts = (passed ? main('settle', `Get ${step} back`) : '') + (passed ? link : alt)('resume', 'Carry on after all');
     } else if (at === 'disputed') {
       big = passed ? 'Split it.' : `Step ${inHand}`; what = passed ? 'You two didn’t settle it in time.' : 'is on hold.';
       says = [passed ? `Each of you gets ${half}.` : `You have ${timer} to agree. If nothing is agreed, you each get half: ${half}. Nothing new is funded.`];
