@@ -44,7 +44,7 @@ test('page: each state says what it is, and the server never paints it green', a
   const s = await serve(t), see = async (deal, text) => { const [code, html] = await s.html(deal); assert.equal(code, 200); assert.ok(html.includes(text), text); assert.ok(!/<body class="[^"]*yours/.test(html)); return html; };
   const waiting = await see(null, 'Only lock it if you know who sent this'); assert.ok(waiting.includes('Not locked yet') && !waiting.includes('bolt shut'));
   assert.ok((await see(LOCKED, 'Are you the worker? Don’t start yet.')).includes('bolt shut'));
-  await see({ ...LOCKED, due: NOW }, 'Ready to collect');
+  await see({ ...LOCKED, due: NOW - 20 }, 'Ready to collect'); await see({ ...LOCKED, due: NOW }, 'Deadline passed');
   assert.ok(!(await see({ ...LOCKED, status: 'objected', due: NOW - 5 }, 'is frozen')).includes('data-act="collect"'));
   await see({ ...LOCKED, status: 'paid' }, 'paid to the worker'); await see({ ...LOCKED, status: 'returned' }, 'went back to the client');
 });
@@ -54,7 +54,16 @@ test('page: names both wallets in full', async (t) => {
 });
 
 test('view: after the deadline, "ready" needs an answer from after the deadline', () => {
-  assert.equal(phase(LOCKED, LOCKED.due, LOCKED.due - 1), 'checking'); assert.equal(phase(LOCKED, LOCKED.due, LOCKED.due), 'ready'); assert.equal(phase({ ...LOCKED, status: 'objected' }, LOCKED.due + 9, 0), 'objected');
+  assert.equal(phase(LOCKED, LOCKED.due, LOCKED.due - 1), 'checking'); assert.equal(phase(LOCKED, LOCKED.due + 14, LOCKED.due + 14), 'checking', 'a last-second freeze may not show yet'); assert.equal(phase(LOCKED, LOCKED.due + 15, LOCKED.due + 15), 'ready'); assert.equal(phase({ ...LOCKED, status: 'objected' }, LOCKED.due + 9, 0), 'objected');
+});
+
+test('an answer is as old as its question, however long Stellar took', async (t) => {
+  let time = NOW; const s = await serve(t, { get: async () => { time += 9; return LOCKED; } }, { clock: () => time * 1000 });
+  assert.equal((await (await fetch(`${s.base}/api/deal/${CODE}`)).json()).now, NOW);
+});
+test('health: a crowd asking at once is one question to Stellar', async (t) => {
+  let n = 0; const s = await serve(t, { token: async () => { n++; await new Promise((r) => setTimeout(r, 100)); return 'C'; } });
+  const all = await Promise.all(Array.from({ length: 40 }, () => fetch(`${s.base}/api/health`))); assert.ok(all.every((r) => r.status === 200)); assert.equal(n, 1);
 });
 
 test('page: an altered link never looks like a payment', async (t) => {

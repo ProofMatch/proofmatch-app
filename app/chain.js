@@ -2,6 +2,7 @@
 import { rpc, xdr, Account, Address, Contract, Keypair, Networks, StrKey, TransactionBuilder, nativeToScVal, scValToNative, BASE_FEE } from '@stellar/stellar-sdk';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const MAX_FEE = 20_000_000n; // 2 XLM. The node names the fee; a wrong or hostile one must not be able to name any fee
 const SIGN_S = 300; // time to read and approve in a wallet
 const NOBODY = StrKey.encodeEd25519PublicKey(Buffer.alloc(32)); // reads need a source account, not a real one
 const STATUS = { 1: 'locked', 2: 'objected', 3: 'paid', 4: 'returned' };
@@ -59,7 +60,9 @@ export function makeChain({ contractId, rpcUrl = 'https://soroban-testnet.stella
       if (worker === null && action === 'lock') throw coded('worker_missing'); // the money could not be paid out
       const args = [...(action === 'lock' ? [new Address(account).toScVal()] : []), termsScVal(terms)];
       const tx = build(new Account(account, seq), ACTIONS[action], args);
-      return rpc.assembleTransaction(tx, await simulate(tx)).build().toXDR();
+      const ready = rpc.assembleTransaction(tx, await simulate(tx)).build();
+      if (BigInt(ready.fee) > MAX_FEE) throw new Error(`fee too high: ${ready.fee}`);
+      return ready.toXDR();
     },
 
     /** Sends a signed transaction and follows it. Sending the same one twice is harmless: the network runs it once. */

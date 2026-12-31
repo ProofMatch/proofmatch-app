@@ -10,6 +10,7 @@
     "test": "node --test --test-force-exit --test-timeout=30000 scripts/*.test.js",
     "check": "./scripts/check.sh",
     "e2e": "node scripts/e2e.js",
+    "stats": "node scripts/stats.js",
     "bundle": "./scripts/build.sh"
   },
   "dependencies": {

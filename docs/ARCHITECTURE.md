@@ -30,7 +30,7 @@ sequenceDiagram
 - **The server cannot move money.** It builds transactions, wallets sign them, and it relays only calls to its own contract.
 - **"Try to take it" is real.** It sends `give_back`, which only the worker may authorise, signed by someone else. Stellar runs it and records the failure.
 - **Silence pays, freezing holds.** (The contract calls a freeze `object`.) Paying on silence protects the worker from a client who vanishes. Freezing protects the client from bad work. Neither side can profit from a freeze, but either can use it as pressure.
-- **Green is earned.** The page only fills with green when it has heard from Stellar in the last 45 seconds and the payment is to your own wallet. After the deadline it says "ready" only if it has checked since the deadline.
+- **Green is earned.** The page only fills with green when it has heard from Stellar in the last 45 seconds and the payment is to your own wallet. After the deadline it says "ready" only if it has checked at least 15 seconds past it, because a last-second freeze takes a moment to show. A status never goes backwards: a slow, older answer is ignored.
 - **Nothing runs by itself.** At the deadline somebody has to press the button. Anyone can, and the money can only go to the worker.
 
 ## Known limits
@@ -39,5 +39,7 @@ sequenceDiagram
 - Losing a wallet key can strand the money: the worker's key is needed to give back, the client's to release after a freeze.
 - Everything is public: amount, job and both wallets.
 - Test XLM only. Real use needs a stable currency, an audit and legal advice on holding funds.
+- Reload the page while something is being sent, and a refusal shows as "don't send it again" for up to 5½ minutes. No money moves.
 - Rate limits are in memory, per server instance.
+- The browser signs what the server built without checking it against the page, and wallets show it only in raw units. A taken-over server could swap the terms. Fine for test money, not for real money.
 - `@stellar/freighter-api` is deprecated upstream (bug fixes only). Its replacement is `@stellar/varial-sdk`; Varial says existing integrations keep working.

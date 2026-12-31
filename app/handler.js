@@ -69,13 +69,9 @@ export function createHandler({ contract, chain, origin, trustProxy = false, clo
   // Only the header our proxy overwrites. Any other (cf-connecting-ip, x-real-ip) is the client's to invent.
   const clientIp = (req) => (trustProxy && String(req.headers['x-forwarded-for'] || '').split(',')[0].trim()) || req.socket.remoteAddress;
 
-  let health = { at: 0 };
-  async function checkHealth() {
-    if (Date.now() - health.at > 30_000) {
-      let ok = false;
-      try { ok = !!(await chain.token()); } catch (e) { console.error(`health: ${e.message}`); }
-      health = { at: Date.now(), ok };
-    }
+  let health = { at: 0 }; // holds the promise, so a crowd asking at once is one question to Stellar
+  function checkHealth() {
+    if (Date.now() - health.at > 30_000) health = { at: Date.now(), ok: chain.token().then(Boolean, (e) => { console.error(`health: ${e.message}`); return false; }) };
     return health.ok;
   }
 
@@ -129,10 +125,10 @@ export function createHandler({ contract, chain, origin, trustProxy = false, clo
 
       const m = isGet && /^\/(p|api\/deal)\/([\w-]{70,400})$/.exec(pathname);
       if (m) {
-        if (limited(clientIp(req), 'read', 120)) return wantsPage ? page(res, 429, 'Too many requests', 'Wait a minute, then reload this page.') : json(res, 429, { error: 'rate_limited' });
+        if (limited(clientIp(req), 'read', 240)) return wantsPage ? page(res, 429, 'Too many requests', 'This page tries again in 30 seconds.', { refresh: '30' }) : json(res, 429, { error: 'rate_limited' });
         const terms = decode(m[2]);
         if (!terms) return wantsPage ? page(res, 404, 'This link is broken', 'Part of it is missing or was changed. Ask for it again, and do not start work on it.') : json(res, 404, { error: 'not_found' });
-        const deal = await chain.get(terms), now = Math.floor(clock() / 1000);
+        const now = Math.floor(clock() / 1000), deal = await chain.get(terms); // stamped before asking: a slow answer is as old as its question
         return wantsPage ? send(res, 200, HTML, dealPage({ code: m[2], terms, deal, now, contract, origin })) : json(res, 200, { deal, now });
       }
       if (wantsPage && pathname.startsWith('/v/')) return page(res, 410, 'Balance proofs have been retired', 'They showed that money existed, not that it was yours to count on. Ask for a locked payment instead.');

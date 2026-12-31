@@ -11,5 +11,10 @@ Not deployed yet. **This replaces the balance-proof product:** every existing `/
 
 **A new contract strands old links.** The site reads one contract. Before changing `PROOFMATCH_CONTRACT`, make sure nothing is still locked in the old one.
 
+## Before real money
+
+Not a setting: the code refuses mainnet. It needs at least an audit, legal advice on holding funds, a stable currency, a way out of a permanent freeze, and a browser check of what is being signed.
+
 ## Watch
+- `npm run stats` (with `PROOFMATCH_CONTRACT` set): payments locked, paid, returned and frozen in the last 7 days, from the public chain. Test runs count too. **Still frozen** is the one to watch: neither side has given way. It can't see anything older, so keep each week's list of frozen ids.
 - `/api/health`: 503 means the contract can't be read. `.github/workflows/uptime.yml` checks it every 30 minutes and emails whoever last edited that file. GitHub may switch it off after 60 days without repository activity.

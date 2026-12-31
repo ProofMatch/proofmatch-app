@@ -1,5 +1,5 @@
 // The payment page. Keeps itself up to date, so the worker sees it turn green.
-import { dealView, left, short, span, STATE } from '../app/view.js';
+import { dealView, left, SETTLE, short, span, STATE } from '../app/view.js';
 import { fmt } from '../app/amount.js';
 import { $, api, ask, explain, explainSigning, forget, Friendly, funded, mine, say, solo, wallet } from './wallets.js';
 import { copy, wireShare } from './share.js';
@@ -8,15 +8,16 @@ const root = $('deal'), { code, worker, amount, period, note } = root.dataset, x
 const terms = { worker, amount, period: Number(period), note }, url = location.origin + location.pathname;
 const when = (s) => new Date(s * 1000).toLocaleString(undefined, { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
 const device = () => Math.floor(Date.now() / 1000);
-let deal = JSON.parse(root.dataset.deal), readAt = Number(root.dataset.now), skew = readAt - device();
+let deal = JSON.parse(root.dataset.deal), readAt = Number(root.dataset.now), skew = readAt - Math.floor(performance.timeOrigin / 1000);
 let shown, at, view, busy = false, pending = null, seen = null, timer;
+const status = () => deal?.status ?? null, STEP = { locked: 1, objected: 2, paid: 3, returned: 3 }, opened = device();
 const now = () => device() + skew; // the server's clock, not this device's
 
 function me() {
   const a = mine(), roles = { worker: a.includes(worker), client: !!deal && a.includes(deal.client), solo: solo(worker) };
   return roles.worker || roles.client ? roles : a.length ? { stranger: true } : null;
 }
-const buttons = () => root.querySelectorAll('[data-act]').forEach((b) => { b.disabled = busy || (!!pending && b.dataset.act !== 'identify'); });
+const buttons = () => root.querySelectorAll('[data-act]').forEach((b) => { b.disabled = busy || !!pending; });
 function draw() {
   const v = dealView({ terms, deal, now: now(), readAt, me: me(), when });
   // The countdown ticks on its own; anything else that changed redraws, keeping the reader's place.
@@ -39,21 +40,28 @@ function draw() {
   }
   root.querySelectorAll('[data-due]').forEach((e) => { const t = left(e.dataset.due - now()); if (e.textContent !== t) e.textContent = t; });
 }
+// Survives a reload: something signed may still land, and the page must not offer to send it again.
+const KEY = `pm:sent:${code}`;
+const keep = (p) => { try { if (p) sessionStorage.setItem(KEY, JSON.stringify(p)); else sessionStorage.removeItem(KEY); } catch { /* storage blocked */ } };
+const hold = (p) => { pending = p; keep(p); };
+const SLOW = 'Stellar is slow right now. This page updates by itself when it goes through. Don’t send it again.';
 async function refresh() {
-  const r = await api(`/api/deal/${code}`);
-  if (r.now < readAt) return; // an older answer that arrived late
-  deal = r.deal; readAt = r.now; skew = r.now - device();
-  if (seen && deal?.status !== seen.before) seen.go({ result: 'done' });
-  if (pending && deal?.status !== pending.before) { pending = null; say(); }
-  else if (pending && r.now > pending.until) { pending = null; say('It didn’t go through, and nothing moved. You can try again.', 'err'); }
+  const asked = device(), r = await api(`/api/deal/${code}`);
+  // An older answer that arrived late, or a node that is behind. The contract never goes back a step, so neither does the page.
+  if (r.now < readAt || (STEP[r.deal?.status] ?? 0) < (STEP[status()] ?? 0)) return;
+  deal = r.deal; readAt = r.now; skew = r.now - asked;
+  if (seen && status() !== seen.before) seen.go({ result: 'done' });
+  if (pending && status() !== pending.before) { hold(null); say(); }
+  else if (pending && r.now > pending.until) { hold(null); say('It didn’t go through, and nothing moved. You can try again.', 'err'); }
   draw(); buttons();
 }
 async function watch() {
   clearTimeout(timer);
   if (!document.hidden) await refresh().catch(() => {}); // the page itself says when it is out of date
-  const soon = deal?.status === 'locked' ? Math.max(1, deal.due - now()) * 1000 + 500 : Infinity; // look again right at the deadline
+  const wait = deal?.status === 'locked' ? deal.due + SETTLE - now() : 0, soon = wait > 0 ? wait * 1000 + 500 : Infinity; // look again as soon as the deadline is settled
+  const eager = pending || at === 'checking' || (!deal && device() - opened < 600); // a page left open all day need not ask as often
   clearTimeout(timer); // two looks can overlap: keep one timer, not one each
-  timer = setTimeout(watch, Math.min(deal && !pending && at !== 'checking' ? 15_000 : 4_000, soon));
+  timer = setTimeout(watch, Math.min(eager ? 4_000 : 15_000, soon));
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) watch(); });
 
@@ -82,36 +90,41 @@ const NEEDS = { release: () => [deal.client, 'locked the money'], object: () => 
 const record = (text, hash) => { say(`${text} `); if (hash) $('status').append(Object.assign(document.createElement('a'), { href: `https://stellar.expert/explorer/testnet/tx/${hash}`, target: '_blank', rel: 'noopener', textContent: 'See it on the public record' })); };
 
 async function act(action) {
-  if (busy || (pending && action !== 'identify') || !(await sure(action))) return;
+  if (busy || pending || !(await sure(action)) || busy || pending) return;
   busy = true; buttons();
   const bolt = root.querySelector('.bolt');
   try {
     if (action === 'identify') {
       forget(); await wallet(deal ? 'client' : 'worker', 'So we can show you what you can do here. Connecting moves nothing.'); say(); draw();
     } else {
-      const w = await wallet(action === 'give_back' ? 'worker' : 'client', action === 'lock' ? `The money comes from this wallet. ${RAW}` : RAW), before = deal?.status;
+      const w = await wallet(action === 'give_back' ? 'worker' : 'client', action === 'lock' ? `The money comes from this wallet. ${RAW}` : RAW), before = status();
       const [needed, role] = NEEDS[action]?.() ?? [];
       if (needed && w.address !== needed) { forget(); throw new Friendly(`This isn’t the wallet that ${role}. Switch to ${short(needed)} and try again. Nothing was sent.`); }
       say('Preparing…', 'spin');
-      const until = now() + 330; // the transaction is valid for 300 s
       const { xdr } = await funded(w.address, () => api('/api/tx', { action, account: w.address, code }));
+      const until = now() + 330; // valid for 300 s from when the server built it
       say(`Waiting for your approval… ${RAW}`, 'spin');
       const signed = await w.sign(xdr);
-      if (action === 'cheat') bolt.classList.add('rattle');
+      if (action === 'cheat') bolt.classList.add('rattle'); else keep({ before, until });
       say(action === 'cheat' ? 'Trying to take the money…' : 'Waiting for Stellar to confirm. This takes about 5 seconds.', 'spin');
       // Signed and on its way. Whichever answers first wins: the server following it, or our own look at the payment.
       const landed = new Promise((go) => { seen = action === 'cheat' ? null : { before, go }; });
       const sent = api('/api/submit', { xdr: signed }).catch((e) => { if (typeof e.code === 'string' && e.code !== 'internal') throw e; return { result: 'pending' }; }); // no answer is not a no
       const r = await Promise.race([sent, landed]);
       if (action === 'cheat') record(r.result === 'refused' ? 'Refused. The money didn’t move.' : 'Stellar is slow and hasn’t answered yet.', r.hash);
-      else if (r.result === 'pending') { pending = { before, until }; say('Stellar is slow right now. This page updates by itself when it goes through. Don’t send it again.', 'spin'); }
-      else if (r.result === 'refused') say('Stellar refused this, so nothing moved. The payment may have just changed: check above, then try again.', 'err');
-      else { say(); await refresh().catch(() => {}); if (deal?.status === before) { pending = { before, until }; say('Done. Waiting for the page to catch up…', 'spin'); } scrollTo({ top: 0 }); }
+      else if (r.result === 'pending') { hold({ before, until }); say(SLOW, 'spin'); }
+      else if (r.result === 'refused') { keep(null); say('Stellar refused this, so nothing moved. The payment may have just changed: check above, then try again.', 'err'); }
+      else { say(); await refresh().catch(() => {}); if (status() !== before) keep(null); else { hold({ before, until }); say('Done. Waiting for the page to catch up…', 'spin'); } scrollTo({ top: 0 }); }
     }
-  } catch (e) { say(explain(e), e.message ? 'err' : ''); }
+  } catch (e) {
+    keep(null); // every way here is a clear no: nothing signed, or not accepted
+    if (!['internal', 'busy', 'rate_limited'].includes(e.code)) forget(); // let them choose another wallet next time
+    say(explain(e), e.message ? 'err' : '');
+  }
   root.querySelector('.bolt')?.classList.remove('rattle');
   busy = false; seen = null; buttons();
   if (!root.contains(document.activeElement)) (root.querySelector(`[data-act="${action}"]:enabled`) ?? root.querySelector('h1')).focus({ preventScroll: true }); // a disabled button drops the keyboard
   watch();
 }
+try { const p = JSON.parse(sessionStorage.getItem(KEY)); if (p && p.before === status() && p.until > now()) { pending = p; say(SLOW, 'spin'); } else keep(null); } catch { /* nothing kept */ }
 draw(); setInterval(draw, 1000); timer = setTimeout(watch, 4_000); // the page arrived with fresh state

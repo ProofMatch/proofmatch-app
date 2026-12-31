@@ -88,6 +88,11 @@ test('each action calls the right function with the right arguments', async () =
   }
 });
 
+test('a node that asks for an absurd fee is refused', async () => {
+  const c = (fee) => chain({ getLedgerEntries: async () => ({ entries: [entry(A), entry(W)] }), simulateTransaction: async () => ({ id: '1', latestLedger: 1, events: [], _parsed: true, minResourceFee: fee, transactionData: new SorobanDataBuilder().setResourceFee(fee), result: { auth: [], retval: xdr.ScVal.scvVoid() } }) }).prepare('lock', A.publicKey(), terms);
+  await c('1500000'); await assert.rejects(c('900000000'), (e) => !e.code && /fee too high/.test(e.message));
+});
+
 test('a repeat of the same transaction is followed, two operations are refused, a missing worker only stops locking', async () => {
   assert.equal((await chain({ sendTransaction: async () => ({ status: 'DUPLICATE' }), getTransaction: async () => ({ status: 'SUCCESS' }) }).submit(ours)).result, 'done');
   const op = () => new Contract(OURS).call('lock', termsScVal(terms)), two = new TransactionBuilder(new Account(A.publicKey(), '1'), { fee: '100', networkPassphrase: Networks.TESTNET }).addOperation(op()).addOperation(op()).setTimeout(300).build();

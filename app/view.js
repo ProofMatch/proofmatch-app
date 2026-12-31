@@ -13,7 +13,9 @@ export function left(s) {
 }
 export const short = (a) => `${a.slice(0, 6)}…${a.slice(-6)}`;
 // 'ready' claims the client did not freeze it, so it needs a look at the chain from after the deadline, not just a clock.
-export const phase = (deal, now, readAt = now) => (!deal ? 'waiting' : deal.status !== 'locked' || now < deal.due ? deal.status : readAt >= deal.due ? 'ready' : 'checking');
+// SETTLE: a freeze sent in the last second takes a few more to show up.
+export const SETTLE = 15;
+export const phase = (deal, now, readAt = now) => (!deal ? 'waiting' : deal.status !== 'locked' || now < deal.due ? deal.status : readAt >= deal.due + SETTLE ? 'ready' : 'checking');
 export const STATE = { waiting: 'Not locked yet', locked: 'Locked', ready: 'Ready to collect', checking: 'Deadline passed', objected: 'Frozen', paid: 'Paid', returned: 'Returned' };
 export const bolt = (shut) => `<div class="bolt${shut ? ' shut' : ''}" aria-hidden="true"><i class="rod"></i><i class="rail a"></i><i class="rail keep"></i></div>`;
 export const amount = (a) => { const t = fmt(a); return `<span class="amt${t.length > 12 ? ' l' : t.length > 6 ? ' m' : ''}">${t} <small>XLM</small></span>`; };

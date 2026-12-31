@@ -7,14 +7,15 @@ import { Account, Networks, Operation, TransactionBuilder } from '@stellar/stell
 import { createHandler } from '../app/handler.js';
 import { encode } from '../app/terms.js';
 
-let deals, planned, late, down, slow, stall, skip, hang;
+let deals, planned, late, down, slow, stall, skip, hang, lag, poor;
 const coded = (code) => Object.assign(new Error(code), { code });
 const chain = {
   token: async () => 'C', exists: async () => true,
-  get: async (t) => { if (stall) await new Promise((r) => setTimeout(r, stall)); if (down) throw new Error('down'); return deals.get(encode(t)) ?? null; },
+  get: async (t) => { if (stall) await new Promise((r) => setTimeout(r, stall)); if (down) throw new Error('down'); const d = deals.get(encode(t)), copy = d ? { ...d } : null; if (lag) { const ms = lag; lag = 0; await new Promise((r) => setTimeout(r, ms)); } return copy; },
   async prepare(action, who, terms) {
     const id = encode(terms), d = deals.get(id);
     if (action === 'lock' && d) throw coded('already_locked');
+    if (poor) throw coded('not_enough');
     const tx = new TransactionBuilder(new Account(who, '1'), { fee: '100', networkPassphrase: Networks.TESTNET }).addOperation(Operation.bumpSequence({ bumpTo: String(planned.size + 2) })).setTimeout(300).build();
     planned.set(Buffer.from(tx.hash()).toString('hex'), { action, who, id, terms });
     return tx.toXDR();
@@ -22,7 +23,7 @@ const chain = {
   async submit(x) {
     const tx = TransactionBuilder.fromXDR(x, Networks.TESTNET), hash = Buffer.from(tx.hash()).toString('hex'), { action, who, id, terms } = planned.get(hash), d = deals.get(id);
     assert.equal(tx.signatures.length, 1);
-    const run = () => { if (action === 'lock') deals.set(id, { client: who, due: Math.floor(Date.now() / 1000) + (late ? -1 : terms.period), status: 'locked' }); else d.status = { release: 'paid', collect: 'paid', object: 'objected', give_back: 'returned' }[action]; };
+    const run = () => { if (action === 'lock') deals.set(id, { client: who, due: Math.floor(Date.now() / 1000) + (late ? -20 : terms.period), status: 'locked' }); else d.status = { release: 'paid', collect: 'paid', object: 'objected', give_back: 'returned' }[action]; };
     if (action === 'cheat') return { result: 'refused', hash };
     if (['release', 'object'].includes(action) && who !== d.client) return { result: 'refused', hash };
     if (slow) { if (slow !== 'never') setTimeout(run, 500); return { result: 'pending', hash }; }
@@ -141,6 +142,24 @@ test('before signing, says how the wallet will show the amount', async (worker, 
 test('worker opens the link while Stellar is down: the page recovers by itself', async (worker) => {
   const url = await ask(worker); down = true; await worker.goto(base + url); await worker.getByText('We could not check this payment').first().waitFor(); down = false; await worker.getByText('Don’t start work yet').waitFor();
 });
+test('a slow old answer never turns a frozen payment green again', async (worker, client) => {
+  const url = await ask(worker); await lock(client, url); await worker.locator('body.yours.locked').waitFor(); const look = () => worker.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  lag = 2500; await look(); await worker.waitForTimeout(400); only().status = 'objected'; await look(); await worker.locator('body.objected').waitFor();
+  let green = false; for (let i = 0; i < 35; i++) { green ||= !!(await worker.locator('body.locked').count()); await worker.waitForTimeout(100); } assert.equal(green, false);
+});
+test('ready: checks at a calm pace, not every second', async (worker, client) => {
+  late = true; const url = await ask(worker); await lock(client, url); await worker.reload(); await worker.locator('body.yours.ready').waitFor();
+  let n = 0; worker.on('request', (q) => { if (q.url().includes('/api/deal/')) n++; }); await worker.waitForTimeout(9000); assert.ok(n <= 2, `${n} checks in 9 seconds`);
+});
+test('sent and still waiting: survives a reload, and nothing on the page can replace the warning', async (worker, client) => {
+  slow = 'never'; const url = await ask(worker); await client.goto(base + url); await press(client, 'lock'); await testWallet(client); await client.getByText('Don’t send it again').waitFor();
+  assert.ok(await client.locator('[data-act=identify]').isDisabled()); await client.reload(); await client.getByText('Don’t send it again').waitFor(); assert.ok(await client.locator('[data-act=lock]').isDisabled());
+  only() ?? deals.set(url.slice(3), { client: 'G', due: Math.floor(Date.now() / 1000) + 999, status: 'locked' }); await client.getByText('Don’t send it again').waitFor({ state: 'hidden' }); await client.reload(); await client.locator('body.locked').waitFor(); assert.equal(await client.locator('#status').textContent(), '');
+});
+test('not enough money: the next try lets you choose another wallet', async (worker, client) => {
+  const url = await ask(worker); poor = true; await client.goto(base + url); await press(client, 'lock'); await testWallet(client); await client.getByText('doesn’t have enough').waitFor();
+  poor = false; await press(client, 'lock'); await client.locator('#wallets').waitFor(); await testWallet(client); await client.locator('[data-act=release]').waitFor();
+});
 test('blocked storage: refuses a test wallet that would be lost', async (p) => {
   await p.addInitScript(() => { Storage.prototype.setItem = () => { throw new Error('blocked'); }; }); await p.goto(`${base}/app`); await p.fill('#note', 'Job'); await p.fill('#amount', '5'); await p.click('#go'); await testWallet(p);
   await p.getByText('won’t save a test wallet').waitFor();
@@ -183,7 +202,7 @@ test('no sideways scrolling at 320 px, even with a huge amount and a long job', 
 
 const results = [];
 for (const [name, fn] of cases.filter(([n], i) => (!process.env.ONLY || n.includes(process.env.ONLY)) && (!process.env.PART || i % 3 === Number(process.env.PART)))) {
-  deals = new Map(); planned = new Map(); late = down = slow = stall = hang = false; skip = 0; handler = createHandler({ contract: 'C'.repeat(56), chain, origin: base, clock: () => Date.now() + skip * 1000 });
+  deals = new Map(); planned = new Map(); late = down = slow = stall = hang = lag = poor = false; skip = 0; handler = createHandler({ contract: 'C'.repeat(56), chain, origin: base, clock: () => Date.now() + skip * 1000 });
   const size = process.env.PHONE ? { viewport: { width: 375, height: 667 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true } : {};
   const people = [await person(size), await person(size), await person(size)];
   try { await fn(...people); assert.deepEqual(people.flatMap((p) => p.problems), []); results.push(true); console.log(`ok    ${name}`); } catch (e) { results.push(false); console.log(`FAIL  ${name}\n${e.message}`); }
