@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { StrKey } from '@stellar/stellar-sdk';
 import { parseAmount } from './amount.js';
-import { makeChain, ACTIONS } from './chain.js';
+import { makeChain, ACTIONS, NAMED } from './chain.js';
 import { cleanNote, decode, encode, MAX_PERIOD, MAX_STEPS, MIN_PERIOD } from './terms.js';
 import { jobPage, messagePage, WALLETS } from './pages.js';
 
@@ -89,10 +89,10 @@ export function createHandler({ contract, chain, origin, trustProxy = false, clo
       if (!(await chain.exists(worker))) return [409, { error: 'account_missing' }]; // it could not be paid
       return [200, { url: `/j/${encode({ worker, amount: a, steps, period, note: n })}` }];
     },
-    '/api/tx': async ({ action, account: who, code }) => {
+    '/api/tx': async ({ action, account: who, code, step }) => {
       const terms = typeof code === 'string' && decode(code);
-      if (!terms || !ACTIONS.has(action) || !account(who)) return [400, { error: 'invalid_request' }];
-      return [200, { xdr: await chain.prepare(action, who, terms) }];
+      if (!terms || !ACTIONS.has(action) || !account(who) || (NAMED.has(action) && !(Number.isInteger(step) && step >= 1 && step <= terms.steps))) return [400, { error: 'invalid_request' }];
+      return [200, { xdr: await chain.prepare(action, who, terms, step) }];
     },
     '/api/submit': async ({ xdr }) => (typeof xdr === 'string' ? [200, await chain.submit(xdr)] : [400, { error: 'invalid_request' }]),
   };

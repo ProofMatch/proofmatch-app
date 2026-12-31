@@ -28,9 +28,10 @@ sequenceDiagram
 
 ## Decisions
 
-- **One yes, not ten.** Asking the client to fund every step would mean ten interruptions. `start` signs one token allowance, capped at the job's total, that only this contract can use and only one step at a time. `stop` and `object` take it back.
+- **One yes, not ten.** Asking the client to fund every step would mean ten interruptions. `start` signs one token allowance, capped at the job's total, that only this contract can use and only one step at a time. After `stop` or `object` the contract refuses to draw, whatever the token still allows. It doesn't touch the allowance then: one allowance covers all of a client's jobs, so changing it could make a stop fail because of another job.
 - **The next step is funded when work is handed over, not when it is approved.** Otherwise the worker sits idle for the whole answer time after every step. The price is that two steps can be held at once.
 - **Silence pays, but never buys more.** Without the second half, a client on holiday could be drained of the whole job by empty hand-overs.
+- **Approving only pays.** It never draws the next step, and it names the step, so a signature given for step 1 can't pay for step 2.
 - **Split, not freeze.** Every state has a way out that needs only one side. The half-half split is crude on purpose: it needs no judge, and small steps keep it bearable. Either side can abuse it, for one step.
 - **One clock.** The same period covers answering, settling an objection and wrapping up. One number to agree on.
 - **A payout that can't be delivered waits for its owner** (`claim`), so closing a wallet can't block the other side.
@@ -42,6 +43,7 @@ sequenceDiagram
 ## Known limits
 
 - The allowance ends after about 25 weeks. A longer job pauses, and the client renews it by pressing "Carry on".
+- Starting a job can fail, harmlessly, if another job of the same client draws a step while the wallet is open. Trying again works.
 - If one client has several jobs and spends the money elsewhere, the first to need a step gets it; the others pause.
 - Losing a wallet key can strand up to two steps if the other side is gone too.
 - Everything is public: amounts, job and both wallets.

@@ -84,8 +84,8 @@ test('a job is read as what it is, with the ledger it was read at', async () => 
 test('each action calls the right function with the right arguments', async () => {
   const c = chain({ getLedgerEntries: async () => ({ entries: [entry(A), entry(W)] }), simulateTransaction: async () => ({ id: '1', latestLedger: 1, events: [], _parsed: true, minResourceFee: '100', transactionData: new SorobanDataBuilder(), result: { auth: [], retval: xdr.ScVal.scvVoid() } }) });
   for (const action of ACTIONS) {
-    const tx = TransactionBuilder.fromXDR(await c.prepare(action, A.publicKey(), terms), Networks.TESTNET), call = tx.operations[0].func.invokeContract, args = call.args.map(scValToNative);
-    assert.equal(String(call.functionName), action); assert.equal(tx.source, A.publicKey()); assert.equal(args.at(-1).worker, W.publicKey()); assert.deepEqual(args.slice(0, -1), action === 'start' ? [A.publicKey()] : []);
+    const tx = TransactionBuilder.fromXDR(await c.prepare(action, A.publicKey(), terms, 2), Networks.TESTNET), call = tx.operations[0].func.invokeContract, args = call.args.map(scValToNative);
+    assert.equal(String(call.functionName), action); assert.equal(tx.source, A.publicKey()); const named = ['approve', 'object'].includes(action) ? [2] : []; if (named.length) assert.deepEqual(args.splice(-1), named); assert.equal(args.at(-1).worker, W.publicKey()); assert.deepEqual(args.slice(0, -1), action === 'start' ? [A.publicKey()] : []);
   }
 });
 

@@ -9,6 +9,7 @@ const STAGE = { 1: 'working', 2: 'review', 3: 'disputed' }, FLOW = { 1: 'going',
 // Contract errors from 101 are ours. 10 is the token's: not enough balance.
 const REASONS = { 10: 'not_enough', 101: 'bad_terms', 102: 'already_started', 103: 'not_started', 104: 'finished', 105: 'not_funded', 106: 'in_review', 107: 'not_in_review', 108: 'too_late', 109: 'too_early', 110: 'already_stopped', 111: 'already_going' };
 export const ACTIONS = new Set(['start', 'deliver', 'approve', 'object', 'stop', 'resume', 'give_back', 'settle', 'claim']);
+export const NAMED = new Set(['approve', 'object']); // the step is part of what the client signs
 
 const coded = (code, message = code) => Object.assign(new Error(message), { code });
 
@@ -54,11 +55,11 @@ export function makeChain({ contractId, rpcUrl = 'https://soroban-testnet.stella
     },
 
     /** An unsigned transaction for `account` to sign. */
-    async prepare(action, account, terms) {
+    async prepare(action, account, terms, step) {
       const [seq, worker] = await sequences(account, terms.worker);
       if (seq === null) throw coded('account_missing');
       if (worker === null && action === 'start') throw coded('worker_missing'); // the money could not be paid out
-      const args = [...(action === 'start' ? [new Address(account).toScVal()] : []), termsScVal(terms)];
+      const args = [...(action === 'start' ? [new Address(account).toScVal()] : []), termsScVal(terms), ...(NAMED.has(action) ? [nativeToScVal(step, { type: 'u32' })] : [])];
       const tx = build(new Account(account, seq), action, args);
       const ready = rpc.assembleTransaction(tx, await simulate(tx)).build();
       if (BigInt(ready.fee) > MAX_FEE) throw new Error(`fee too high: ${ready.fee}`);

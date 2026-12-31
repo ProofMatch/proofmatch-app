@@ -14,17 +14,17 @@ const coded = (code) => Object.assign(new Error(code), { code }), clock = () => 
 const chain = {
   token: async () => 'C', exists: async () => true,
   get: async (t) => { if (stall) await new Promise((r) => setTimeout(r, stall)); if (down) throw new Error('down'); const j = jobs.get(encode(t)), copy = { job: j ? { ...j } : null, ledger: behind ? 1 : ++ledger }; if (lag) { const ms = lag; lag = 0; await new Promise((r) => setTimeout(r, ms)); } return copy; },
-  async prepare(action, who, terms) {
+  async prepare(action, who, terms, step) {
     const id = encode(terms); if (poor) throw coded('not_enough');
-    rules(action, who, terms, jobs.get(id) ?? null, clock(), broke, true); // the real one runs the call first too
+    rules(action, who, terms, jobs.get(id) ?? null, clock(), broke, true, step); // the real one runs the call first too
     const tx = new TransactionBuilder(new Account(who, '1'), { fee: '100', networkPassphrase: Networks.TESTNET }).addOperation(Operation.bumpSequence({ bumpTo: String(planned.size + 2) })).setTimeout(300).build();
-    planned.set(Buffer.from(tx.hash()).toString('hex'), { action, who, id, terms });
+    planned.set(Buffer.from(tx.hash()).toString('hex'), { action, who, id, terms, step });
     return tx.toXDR();
   },
   async submit(x) {
-    const tx = TransactionBuilder.fromXDR(x, Networks.TESTNET), hash = Buffer.from(tx.hash()).toString('hex'), { action, who, id, terms } = planned.get(hash);
+    const tx = TransactionBuilder.fromXDR(x, Networks.TESTNET), hash = Buffer.from(tx.hash()).toString('hex'), { action, who, id, terms, step } = planned.get(hash);
     assert.equal(tx.signatures.length, 1);
-    const run = () => jobs.set(id, rules(action, who, terms, jobs.get(id) ?? null, clock(), broke));
+    const run = () => jobs.set(id, rules(action, who, terms, jobs.get(id) ?? null, clock(), broke, false, step));
     if (slow) { if (slow !== 'never') setTimeout(run, 500); return { result: 'pending', hash }; }
     try { run(); } catch { return { result: 'refused', hash }; }
     if (hang) await new Promise((r) => setTimeout(r, hang)); return { result: 'done', hash };
@@ -91,7 +91,16 @@ test('stop: the worker is told how long there is to hand over', async (worker, c
 });
 test('a client whose wallet runs dry: no false green for a step that isn’t funded', async (worker, client) => {
   const url = await ask(worker); await start(client, url); await worker.reload(); broke = true; await deliver(worker, true); await sees(worker, 'Wait. Step 1'); await worker.getByText('Don’t start step 2').waitFor();
-  assert.equal(await worker.locator('body.go').count(), 0); await look(client); await press(client, 'approve'); await sees(client, 'Step 2 isn’t funded.'); broke = false; await press(client, 'resume'); await look(worker); await go(worker);
+  assert.equal(await worker.locator('body.go').count(), 0); await look(client); await press(client, 'approve'); await sees(client, 'Step 2 isn’t funded.'); await press(client, 'resume'); await client.getByText('doesn’t have enough').waitFor(); broke = false; await press(client, 'resume'); await testWallet(client); await look(worker); await go(worker);
+});
+test('coming back after a silence: approving takes nothing more, and says so', async (worker, client) => {
+  const url = await ask(worker); await start(client, url); Object.assign(only(), { stage: 'review', flow: 'paused', by: clock() + 999, done: 1, funded: 2 }); await look(client); await client.click('[data-act=approve]'); await client.getByText('Nothing else leaves your wallet').waitFor(); await client.click('#sure-yes');
+  await sees(client, 'Step 3 isn’t funded.'); assert.equal(only().funded, 2);
+});
+test('the other side acts while yours is still on its way: it isn’t taken for yours', async (worker, client) => {
+  const url = await ask(worker); await start(client, url); slow = 'never'; await press(client, 'stop'); await client.getByText('Don’t send it again').waitFor();
+  Object.assign(only(), { stage: 'review', by: clock() + 999, funded: 2 }); await look(client); await sees(client, 'Happy with step 1?'); assert.ok(await client.getByText('Don’t send it again').isVisible()); assert.ok(await client.locator('[data-act=approve]').isDisabled());
+  only().flow = 'stopped'; await look(client); await client.getByText('Don’t send it again').waitFor({ state: 'hidden' });
 });
 test('the worker leaves: everything held goes back', async (worker, client) => {
   const url = await ask(worker); await start(client, url); await worker.reload(); await press(worker, 'give_back'); await testWallet(worker); await sees(worker, 'Ended. You earned 0 XLM.'); await look(client); await client.getByText('The worker left the job').waitFor(); assert.equal(await client.locator('[data-act=resume]').count(), 0);

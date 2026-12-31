@@ -99,6 +99,8 @@ test('tx: passes the action on, refuses anything unknown', async (t) => {
   assert.deepEqual([s.calls[0][0], s.calls[0][1], s.calls[0][2].worker], ['start', CLIENT, W]);
   for (const bad of [{ action: 'constructor' }, { action: 'steal' }, { account: 'x' }, { code: 'x' }, { code: null }]) assert.equal((await s.post('/api/tx', { action: 'start', account: CLIENT, code: CODE, ...bad })).status, 400);
   assert.equal(s.calls.length, 1);
+  for (const step of [undefined, 0, 6, '1', 1.5]) assert.equal((await s.post('/api/tx', { action: 'approve', account: CLIENT, code: CODE, step })).status, 400);
+  await s.post('/api/tx', { action: 'approve', account: CLIENT, code: CODE, step: 5 }); assert.equal(s.calls.at(-1)[3], 5);
 });
 
 test('reasons reach the person, details stay in the log', async (t) => {
