@@ -14,7 +14,7 @@ Needs Node 22+. The server holds no key and no database.
 
 ```
 npm install
-PROOFMATCH_CONTRACT=@@CONTRACT@@ npm start   # http://localhost:3000
+PROOFMATCH_CONTRACT=CCMZATUG7WYEAIPYDRL4LH7CSQ34ZVA2MPSZA74TFIYNXSN3IZ6XXS4I npm start   # http://localhost:3000
 ```
 
 To see both sides alone, in about a minute:

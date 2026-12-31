@@ -23,7 +23,9 @@ const person = async (name, opts) => {
 };
 const shot = async (p, name) => { if (SHOTS) await p.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: true }); };
 const testWallet = (p) => p.locator('[data-wallet=test]').click();
-const balance = async (a) => Number((await (await fetch(`https://horizon-testnet.stellar.org/accounts/${a}`)).json()).balances.find((b) => b.asset_type === 'native').balance);
+const balance = async (a, tries = 5) => { // a dropped connection here says nothing about the product
+  try { return Number((await (await fetch(`https://horizon-testnet.stellar.org/accounts/${a}`, { signal: AbortSignal.timeout(10_000) })).json()).balances.find((b) => b.asset_type === 'native').balance); } catch (e) { if (tries === 1) throw e; await new Promise((r) => setTimeout(r, 1500)); return balance(a, tries - 1); }
+};
 const phone = { viewport: { width: 375, height: 812 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, laptop = { viewport: { width: 1280, height: 800 } };
 async function ask(p, job, steps, period) {
   await p.goto(`${base}/app`); await p.fill('#note', job); await p.fill('#amount', '100'); await p.fill('#steps', String(steps)); await p.check(`[name=period][value="${period}"]`, { force: true });
