@@ -7,10 +7,23 @@
   },
   "scripts": {
     "start": "node app/server.js",
-    "test": "node --test scripts/*.test.js"
+    "test": "node --test --test-force-exit --test-timeout=30000 scripts/*.test.js",
+    "check": "./scripts/check.sh",
+    "e2e": "node scripts/e2e.js",
+    "stats": "node scripts/stats.js",
+    "bundle": "./scripts/build.sh"
   },
   "dependencies": {
-    "@stellar/stellar-sdk": "^17.5.0",
-    "snarkjs": "0.7.6"
+    "@albedo-link/intent": "^0.13.0",
+    "@stellar/freighter-api": "^6.0.2",
+    "@stellar/stellar-sdk": "^17.5.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "playwright": "^1.66.1"
+  },
+  "overrides": {
+    "axios": "^1.22.0",
+    "semver": "^7.8.6"
   }
 }

@@ -2,71 +2,48 @@
 
 [![ci](https://github.com/ProofMatch/proofmatch-app/actions/workflows/ci.yml/badge.svg)](https://github.com/ProofMatch/proofmatch-app/actions/workflows/ci.yml)
 
-Prove a Stellar account holds at least X XLM. The share link shows only the threshold: no balance, no account.
+Get your pay locked before you start work. You send your client a link, they lock the money in it, and the same link turns green. They can't take it back, and neither can we.
 
-**Live demo (testnet):** https://proofmatch-app.vercel.app
+Runs on Stellar **testnet** with test money. Not audited. The contract is in [proofmatch-contracts](https://github.com/ProofMatch/proofmatch-contracts).
 
-## Who it's for
+## Run it
 
-Anyone who has to show they hold at least some amount of XLM without revealing the balance or the account, such as an OTC counterparty, a deposit check, or eligibility for a grant or bounty. Also developers who want a working end-to-end example of Soroban ZK verification.
-
-Status: demo on Stellar testnet. Not audited; see the trust assumptions below.
-
-Part of the ProofMatch trio: [proofmatch-circuits](https://github.com/ProofMatch/proofmatch-circuits) → [proofmatch-contracts](https://github.com/ProofMatch/proofmatch-contracts) → [proofmatch-app](https://github.com/ProofMatch/proofmatch-app).
-
-Architecture, data flow, trust model and known limits: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
-
-Flow: Horizon balance → Groth16 proof (snarkjs) → `verify_and_store` on the ProofMatch contract → `/v/:id`.
-
-## Run
+Needs Node 22+. The server holds no key and no database.
 
 ```
 npm install
-stellar keys generate proofmatch-deployer --network testnet --fund   # any funded testnet key works
-PROOFMATCH_SECRET=$(stellar keys secret proofmatch-deployer) \
-PROOFMATCH_CONTRACT=CBZYYGO2HUJJZSMQSXJLQ7N7S5NIQ34K7RSW3NXIG44KJWNLTX6JMUUB npm start   # http://localhost:3000
+PROOFMATCH_CONTRACT=CBRTFKNLHKJN6EBDC353IHZ3SBL3UBRD6UV3D4APRD34BKLOGTBYU3BL npm start   # http://localhost:3000
 ```
 
-The live testnet contract above has `circuits/`' verifying key fixed in it, so anyone can use it as the attester with their own funded key.
+To see both sides alone: make a link with a test wallet, open it, and press "Lock as the client".
 
-- Required: `PROOFMATCH_SECRET`, the attester's secret key. It signs and pays for `verify_and_store` and is shown on every proof as `attester`. Keep it in the environment or a secret manager, never in the repo.
-- Required: `PROOFMATCH_CONTRACT`.
-- Optional: `PROOFMATCH_NETWORK` (`testnet` by default), `STELLAR_RPC_URL`, `HORIZON_URL`, `PORT`, and `TRUST_PROXY=1` (only when running behind a proxy).
-- Requires Node 22+. The stellar CLI is needed only to create a key.
+| Variable | |
+|---|---|
+| `PROOFMATCH_CONTRACT` | Required. |
+| `PUBLIC_ORIGIN` | The site's address, used in link previews. On Vercel it is detected. |
+| `TRUST_PROXY=1` | Set only behind a proxy that overwrites `X-Forwarded-For` (Vercel does). |
+| `STELLAR_RPC_URL`, `PORT` | Optional. |
 
-`circuits/` is vendored from proofmatch-circuits. If you regenerate it there, you must also redeploy the contract.
-
-## Deploy (Vercel)
-
-`api/index.js` exports the same handler as `app/server.js`, and `vercel.json` routes every path to it.
+## Check it
 
 ```
-vercel link
-stellar keys secret proofmatch-deployer | vercel env add PROOFMATCH_SECRET production
-vercel env add PROOFMATCH_CONTRACT production
-vercel deploy --prod
+npm run check            # tests, pages in a real browser with Stellar stubbed, stale-bundle check, audit
+npm run check -- live    # also runs three real deals on testnet, about three minutes
 ```
 
-## API
+Both need a browser: `npx playwright install chromium`, or `CHANNEL=chrome` to use installed Chrome. `BASE_URL=https://...` with `npm run e2e` tests a deployed site.
 
-- `POST /api/prove-from-account` with `{accountId, threshold}` → `{verified, id, url, txHash}`, or `{verified:false, reason:"below_threshold"}`
-- `GET /api/proof/:id`, `GET /v/:id`, `GET /api/health`
+After editing `web/`, `app/amount.js` or `app/view.js`, run `npm run bundle` and commit `app/public/*.js`.
 
-## What's real vs. not
+## What green means
 
-**Real:** the Groth16 proofs are verified on-chain in real testnet transactions. Balances are read live from Horizon. The balance is never logged, stored or returned. Sends are serialized within an instance and retried on `txBadSeq`, so they don't race the source account's sequence number. Requests are rate-limited per IP, with a cap on how many IPs are tracked.
+| Claim | What backs it |
+|---|---|
+| The money is there and the client can't take it back | The contract. It has no function that lets them, no owner and no upgrade |
+| It can only go to the worker, or back if the worker chooses | The contract. The worker's address is part of the terms |
+| These are the terms that were agreed | The link carries them, and the contract stores money under their hash. A changed link finds nothing |
+| It is locked for *you* | The page fills with green only when a wallet you used in this browser is the one being paid. A lookalike link stays grey |
+| The page tells the truth | **Trust in this site.** Anyone can check the contract directly |
+| The worker will be paid | **Not guaranteed.** If the client freezes it before the deadline, it stays there until one side gives way. There is no judge |
 
-**Not enforced by cryptography:**
-- The circuit can't see where the balance came from. You trust the server, which is the `attester` shown on every proof.
-- Nothing proves the person sharing a link controls the wallet.
-- The trusted setup was run by a single party.
-
-## Stellar features used
-
-- **Horizon** (`/accounts/:id`) for the live XLM balance.
-- The **ProofMatch Soroban contract** on testnet, called from Node with `@stellar/stellar-sdk` through Stellar RPC: `simulateTransaction` for reads, then `prepareTransaction`, `sendTransaction` and `pollTransaction` for writes.
-- A Groth16 / BLS12-381 proof made in Node with snarkjs and verified on-chain through the CAP-0059 host functions.
-
-## Contributing
-
-See [CONTRIBUTING.md](CONTRIBUTING.md) for how to claim an issue and which checks to run. Report security problems through [SECURITY.md](SECURITY.md). MIT licence.
+How it fits together: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Deploying: [docs/DEPLOY.md](docs/DEPLOY.md).

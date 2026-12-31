@@ -1,0 +1,5 @@
+/docs
+/scripts
+/web
+/.github
+.env*
