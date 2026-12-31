@@ -104,12 +104,16 @@ export async function wallet(side, why = '') {
   } catch (e) { kind = null; throw e; }
 }
 
-/** Runs fn; if it says the wallet does not exist on testnet yet, fills it with free test XLM and tries once more. */
+/** Runs fn; if it says the wallet does not exist on testnet yet, fills it with free test XLM and keeps trying. */
 export async function funded(address, fn) {
-  try { return await fn(); } catch (e) {
-    if (e.code !== 'account_missing') throw e;
-    say('Getting free test XLM for this wallet…', 'spin');
-    await fetch(`https://friendbot.stellar.org/?addr=${address}`, { signal: AbortSignal.timeout(20_000) }).catch(() => null); // it may have worked even if the answer got lost, so look either way
-    for (let i = 0; ; i++) try { return await fn(); } catch (again) { if (again.code !== 'account_missing') throw again; if (i === 5) throw new Friendly('The free test XLM service is busy. Try again in a minute.'); await new Promise((d) => setTimeout(d, 1500)); }
+  try { return await fn(); } catch (e) { if (e.code !== 'account_missing') throw e; }
+  say('Getting free test XLM for this wallet. This can take up to a minute…', 'spin');
+  // The service is often slow and sometimes drops the connection, so its answer isn't waited for: only the wallet turning up counts.
+  // Asking again is harmless, it fills each wallet once.
+  for (let i = 0; i < 20; i++) {
+    if (i % 6 === 0) fetch(`https://friendbot.stellar.org/?addr=${address}`, { signal: AbortSignal.timeout(60_000) }).catch(() => {});
+    await new Promise((d) => setTimeout(d, 4_000)); // slow enough for our own rate limit
+    try { return await fn(); } catch (e) { if (e.code !== 'account_missing') throw e; }
   }
+  throw new Friendly('The free test XLM service isn’t answering. Try again in a few minutes.');
 }
