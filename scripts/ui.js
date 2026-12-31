@@ -9,10 +9,10 @@ import { encode } from '../app/terms.js';
 
 import { rules } from './rules.js';
 
-let jobs, planned, broke, down, slow, stall, skip, hang, lag, poor, behind, ledger;
+let jobs, planned, broke, down, slow, stall, skip, hang, lag, poor, behind, ledger, unfunded;
 const coded = (code) => Object.assign(new Error(code), { code }), clock = () => Math.floor(Date.now() / 1000) + skip;
 const chain = {
-  token: async () => 'C', exists: async () => true,
+  token: async () => 'C', exists: async () => !unfunded,
   get: async (t) => { if (stall) await new Promise((r) => setTimeout(r, stall)); if (down) throw new Error('down'); const j = jobs.get(encode(t)), copy = { job: j ? { ...j } : null, ledger: behind ? 1 : ++ledger }; if (lag) { const ms = lag; lag = 0; await new Promise((r) => setTimeout(r, ms)); } return copy; },
   async prepare(action, who, terms, step) {
     const id = encode(terms); if (poor) throw coded('not_enough');
@@ -187,6 +187,11 @@ test('not enough money: the next try lets you choose another wallet', async (wor
   const url = await ask(worker); poor = true; await client.goto(base + url); await press(client, 'start'); await testWallet(client); await client.getByText('doesn’t have enough').waitFor();
   poor = false; await press(client, 'start'); await client.locator('#wallets').waitFor(); await testWallet(client); await client.locator('[data-act=stop]').waitFor();
 });
+test('free test XLM: a dropped request is asked again, and a slow one is waited for', async (p) => {
+  let asked = 0; unfunded = true; await p.route('https://friendbot.stellar.org/**', (r) => { if (++asked === 1) return r.abort(); setTimeout(() => { unfunded = false; }, 1000); return r.fulfill({ json: {} }); });
+  await p.goto(`${base}/app`); await p.fill('#note', 'Job'); await p.fill('#amount', '5'); await p.click('#go'); await testWallet(p); await p.getByText('This can take up to a minute').waitFor();
+  await p.waitForURL('**/j/*', { timeout: 40_000 }); assert.equal(asked, 2);
+});
 test('blocked storage: refuses a test wallet that would be lost', async (p) => {
   await p.addInitScript(() => { Storage.prototype.setItem = () => { throw new Error('blocked'); }; }); await p.goto(`${base}/app`); await p.fill('#note', 'Job'); await p.fill('#amount', '5'); await p.click('#go'); await testWallet(p);
   await p.getByText('won’t save a test wallet').waitFor();
@@ -231,7 +236,7 @@ test('no sideways scrolling at 320 px, even with a huge amount and a long job', 
 
 const results = [];
 for (const [name, fn] of cases.filter(([n], i) => (!process.env.ONLY || n.includes(process.env.ONLY)) && (!process.env.PART || i % 4 === Number(process.env.PART)))) {
-  jobs = new Map(); planned = new Map(); broke = down = slow = stall = hang = lag = poor = behind = false; skip = 0; ledger = 100; handler = createHandler({ contract: 'C'.repeat(56), chain, origin: base, clock: () => Date.now() + skip * 1000 });
+  jobs = new Map(); planned = new Map(); broke = down = slow = stall = hang = lag = poor = behind = unfunded = false; skip = 0; ledger = 100; handler = createHandler({ contract: 'C'.repeat(56), chain, origin: base, clock: () => Date.now() + skip * 1000 });
   const size = process.env.PHONE ? { viewport: { width: 375, height: 667 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true } : {};
   const people = [await person(size), await person(size), await person(size)];
   try { await fn(...people); assert.deepEqual(people.flatMap((p) => p.problems), []); results.push(true); console.log(`ok    ${name}`); } catch (e) { results.push(false); console.log(`FAIL  ${name}\n${e.message}`); }
